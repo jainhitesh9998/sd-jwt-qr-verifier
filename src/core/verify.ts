@@ -208,9 +208,11 @@ async function chainToAddedCa(leaf: CertInfo, intermediates: CertInfo[], store: 
   try {
     return await buildChain(leaf, intermediates, cas, ctx.now);
   } catch (e) {
+    // no certificate in the path names any added CA, so none of them could have ended it: the
+    // card is judged as if they had not been added, whatever stopped the path
     const unrelated = !cas.some((ca) => [leaf, ...intermediates].some((c) => namesMatch(c, ca)));
-    if (confirmed && unrelated && e instanceof VerifyError && e.code === 'CHAIN_BROKEN') {
-      ctx.notes.push(`The CA certificate you added (${cas.map((c) => `“${shortName(c.subject)}”`).join(', ')}) belongs to a different issuer. It was not used for this card.`);
+    if (confirmed && unrelated && e instanceof VerifyError) {
+      ctx.notes.push(`The CA certificate you added (${cas.map((c) => `“${shortName(c.subject)}”`).join(', ')}) could not be linked to this card’s signer. It was not used for this card.`);
       return null;
     }
     throw e;

@@ -56,8 +56,8 @@ export function startApp(selfSource: string | null): void {
   let keyOp = 0;
   /** The card work that has started but has no card text yet (0: none). */
   let reading = 0;
-  /** A key problem from files dropped together with a card, shown once that card is checked. */
-  let carriedKeyError: string | null = null;
+  /** A key problem from files dropped together with a card, shown once that very card is checked. */
+  let carriedKeyError: { card: number; text: string } | null = null;
   const arrive = (): number => ++arrivals;
   const isCurrent = (n: number): boolean => n === latest;
   function take(n: number): boolean {
@@ -359,7 +359,7 @@ export function startApp(selfSource: string | null): void {
     }
     if ((images.length || tokens.length) && !take(n)) return;
     if (keys.length) {
-      const ok = await addKeys(keys, false, images.length > 0 || tokens.length > 0);
+      const ok = await addKeys(keys, false, images.length || tokens.length ? n : 0);
       if (!ok && !images.length && !tokens.length) return;
     }
     if (images.length) {
@@ -385,7 +385,7 @@ export function startApp(selfSource: string | null): void {
     const n = arrive();
     const kind = classifyText(text);
     if (kind === 'key') {
-      await addKeys([{ name: 'pasted text', data: text }], false, false);
+      await addKeys([{ name: 'pasted text', data: text }], false, 0);
       return;
     }
     await checkToken(text, 'text', n);
@@ -403,9 +403,10 @@ export function startApp(selfSource: string | null): void {
   /**
    * Adds key material. While a card waits for its key, the new key is kept only if it fits that
    * card; otherwise the person is told and can try another file without rescanning.
+   * `withCard` is the number of the card dropped together with these files, 0 if there was none.
    * Returns true when keys were added.
    */
-  async function addKeys(entries: { name: string; data: Uint8Array | string }[], replace: boolean, more: boolean): Promise<boolean> {
+  async function addKeys(entries: { name: string; data: Uint8Array | string }[], replace: boolean, withCard: number): Promise<boolean> {
     const op = ++keyOp;
     let added = emptyStore();
     const names: string[] = [];
@@ -423,7 +424,7 @@ export function startApp(selfSource: string | null): void {
     const nothing = added.keys.length + added.cas.length === 0;
     if (nothing) {
       const text = errors.join(' ') || 'No key was found.';
-      if (more) carriedKeyError = text;
+      if (withCard) carriedKeyError = { card: withCard, text };
       else showKeyError(text);
       return false;
     }
@@ -431,12 +432,12 @@ export function startApp(selfSource: string | null): void {
     const candidateSources = replace ? names : [...state.keySources, ...names];
     const n = latest;
     const waiting = state.pending && current === 'result' && state.result && state.result.verdict !== 'VERIFIED';
-    if (waiting && state.pending && !more) {
+    if (waiting && state.pending && !withCard) {
       const r = await verifyCard(state.pending.token, candidate);
       if (op !== keyOp) return false;
       if (!isCurrent(n)) {
         // another card arrived meanwhile: keep the key and use it for that card
-        return finishKeys(candidate, candidateSources, errors, false);
+        return finishKeys(candidate, candidateSources, errors, 0);
       }
       const keyHelped = r.verdict === 'VERIFIED' || !r.retryWithKey || r.reason?.code === 'KEY_NEEDED_CA_ONLY';
       if (!keyHelped) {
@@ -452,17 +453,17 @@ export function startApp(selfSource: string | null): void {
       showResult(r);
       return true;
     }
-    return finishKeys(candidate, candidateSources, errors, more);
+    return finishKeys(candidate, candidateSources, errors, withCard);
   }
 
-  async function finishKeys(store: KeyStore, sources: string[], errors: string[], more: boolean): Promise<boolean> {
+  async function finishKeys(store: KeyStore, sources: string[], errors: string[], withCard: number): Promise<boolean> {
     state.store = store;
     state.keySources = sources;
     state.keyError = null;
     updateChip();
-    if (errors.length && more) carriedKeyError = errors.join(' ');
+    if (errors.length && withCard) carriedKeyError = { card: withCard, text: errors.join(' ') };
     else if (errors.length) showKeyError(errors.join(' '));
-    else if (!more) {
+    else if (!withCard) {
       if (state.pending) await verifyPending();
       else if (reading || current === 'camera') announce('Issuer key loaded.');
       else {
@@ -511,7 +512,7 @@ export function startApp(selfSource: string | null): void {
     reading = 0;
     state.pending = { token: text, source };
     state.result = null;
-    state.keyError = carriedKeyError;
+    state.keyError = carriedKeyError?.card === n ? carriedKeyError.text : null;
     carriedKeyError = null;
     await busy(n, 'Checking the card…', () => verifyPending());
   }
@@ -605,7 +606,7 @@ export function startApp(selfSource: string | null): void {
       'div',
       { class: `verdict verdict-${cls}`, id: 'verdict', attrs: { role: 'status', 'aria-live': 'polite', 'aria-atomic': 'true', 'data-verdict': r.verdict } },
       icon(ic, 'icon verdict-icon'),
-      h('div', { class: 'verdict-body' }, heading, h('p', { class: 'verdict-sub' }, sub), next ? h('p', { class: 'verdict-next' }, next) : null),
+      h('div', { class: 'verdict-body' }, heading, h('p', { class: 'verdict-sub' }, sub), next ? h('p', { class: 'verdict-next', id: 'verdict-next' }, next) : null),
     );
   }
 
@@ -646,7 +647,7 @@ export function startApp(selfSource: string | null): void {
           { class: 'disclosure-body' },
           h('label', { attrs: { for: 'key-text' } }, 'Paste the key or certificate'),
           textarea,
-          h('button', { class: 'btn secondary', id: 'key-use', attrs: { type: 'button' }, on: { click: () => void addKeys([{ name: 'pasted key', data: textarea.value }], false, false) } }, 'Use this key'),
+          h('button', { class: 'btn secondary', id: 'key-use', attrs: { type: 'button' }, on: { click: () => void addKeys([{ name: 'pasted key', data: textarea.value }], false, 0) } }, 'Use this key'),
         ),
       ),
       h(
@@ -690,6 +691,7 @@ export function startApp(selfSource: string | null): void {
       if (!figure.isConnected) return; // another card is on the page now
       figure.replaceWith(h('div', { class: 'photo-missing' }, icon('person', 'icon icon-xl'), h('p', {}, 'The photo in the code could not be shown. The card itself checked out.')));
       document.getElementById('same-list')?.replaceWith(sameChecklist(false));
+      document.getElementById('verdict-next')?.remove(); // it asks to compare the photo
     });
     return figure;
   }
@@ -857,7 +859,7 @@ export function startApp(selfSource: string | null): void {
     }
     const replace = keyReplace;
     keyReplace = false;
-    await addKeys(entries, replace, false);
+    await addKeys(entries, replace, 0);
   });
 
   document.addEventListener('keydown', (e) => {

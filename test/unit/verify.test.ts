@@ -180,7 +180,7 @@ describe('accepted cards', () => {
       assert.equal(r.verdict, 'VERIFIED', r.reason?.code);
       assert.equal(r.signer?.trust, trust);
       assert.equal(r.signer?.ca?.subject.includes('Other') ?? false, false);
-      assert.ok(r.notes.some((n) => n.includes('“Other Test CA, Other Issuer”') && n.includes('different issuer')));
+      assert.ok(r.notes.some((n) => n.includes('“Other Test CA, Other Issuer”') && n.includes('not used for this card')));
       assert.ok(!r.checks.some((c) => c.text.includes('Other Test CA')));
     };
 
@@ -196,6 +196,20 @@ describe('accepted cards', () => {
       for (const input of [certPem(pki.signer), pki.signerKey.spkiPem]) {
         checkSetAside(await verifyCard(token, mergeStores(await unrelatedCa(), await parseKeyInput(input, 's.pem'))), 'supplied-key');
       }
+    });
+
+    test('header x5c with an expired intermediate: the result is the same with and without the leftover CA', async () => {
+      const root = await makePki('ES256', { ca: { subject: 'CN=Example Root', pathLen: 1 } });
+      const midKey = await makeKey();
+      const mid = await makeCert({ subject: 'CN=Example Mid', key: midKey, ca: true, issuer: { cert: root.ca, key: root.caKey }, notBefore: new Date(Date.now() - 400 * DAY), notAfter: new Date(Date.now() - DAY) });
+      const key = await makeKey();
+      const leaf = await makeCert({ subject: 'CN=Example Card Signer', key, issuer: { cert: mid, key: midKey } });
+      const { token } = await issue({ key, header: x5cHeader(leaf, mid) });
+      const signer = await parseKeyInput(certPem(leaf), 's.pem');
+      assert.equal((await verifyCard(token, signer)).verdict, 'VERIFIED');
+      checkSetAside(await verifyCard(token, mergeStores(await unrelatedCa(), signer)), 'supplied-key');
+      // the issuer's own root is not set aside: the expired intermediate stops the card
+      expectRefused(await verifyCard(token, mergeStores(signer, await parseKeyInput(certPem(root.ca), 'root.pem'))), 'CHAIN_CA_INVALID');
     });
 
     test('JWKS that carries its own chain', async () => {
@@ -223,7 +237,7 @@ describe('accepted cards', () => {
       const r = await verifyCard(token, mergeStores(await unrelatedCa(), await parseKeyInput(certPem(pki.ca), 'ca.pem')));
       assert.equal(r.verdict, 'VERIFIED', r.reason?.code);
       assert.equal(r.signer?.trust, 'supplied-ca');
-      assert.ok(!r.notes.some((n) => n.includes('different issuer')));
+      assert.ok(!r.notes.some((n) => n.includes('not used for this card')));
     });
   });
 

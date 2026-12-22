@@ -1,7 +1,7 @@
 // Test cards made at test time: throwaway keys, generic holders, gradient photos.
 
 import { b64urlEncode } from '../../src/core/bytes.ts';
-import { cardPhotoRecord, encodeJ2k, iso39794Record, jp2File } from '../helpers/images.ts';
+import { cardPhotoRecord, encodeJ2k, iso39794Record, jp2File, pngGradient } from '../helpers/images.ts';
 import { certB64, certPem, makePki } from '../helpers/certs.ts';
 import { issue, jwksOf, makeDisclosure, makeKey, salt, type TestKey } from '../helpers/issuer.ts';
 import { qrMatrix, qrPng } from '../helpers/qr.ts';
@@ -22,6 +22,8 @@ export interface Fixtures {
   tamperedQr: Uint8Array;
   /** a card whose photo cannot be decoded */
   badPhoto: string;
+  /** a card whose PNG photo has a good header but nothing else, so it fails only when drawn */
+  emptyPng: string;
   /** a card that carries its signer's certificate, that certificate, and another issuer's CA */
   certCard: string;
   certCardSigner: string;
@@ -67,10 +69,12 @@ export async function makeFixtures(): Promise<Fixtures> {
   const cs = await encodeJ2k(48, 64, 1, 10);
   const broken = cs.slice(0, Math.floor(cs.length * 0.6));
   const badPhoto = (await issue({ key, plain, disclosable: { given_name: 'Alex', family_name: 'Example', portrait: b64urlEncode(iso39794Record(jp2File(broken, 48, 64, 1))) } })).token;
+  const emptyPng = (await issue({ key, plain, disclosable: { given_name: 'Robin', family_name: 'Example', portrait: b64urlEncode(pngGradient(48, 64).slice(0, 33)) } })).token;
   const pki = await makePki();
   const certCard = (await issue({ key: pki.signerKey, header: { alg: 'ES256', typ: 'dc+sd-jwt', x5c: [certB64(pki.signer)] }, plain, disclosable: { given_name: 'Kim', family_name: 'Specimen' } })).token;
   const unrelated = await makePki('ES256', { ca: { subject: 'CN=Other Test CA,O=Other Issuer' } });
   return {
+    emptyPng,
     certCard,
     certCardSigner: certPem(pki.signer),
     unrelatedCa: certPem(unrelated.ca),

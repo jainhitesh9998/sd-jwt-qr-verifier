@@ -263,15 +263,18 @@ describe('inside another page', () => {
     });
     await new Promise<void>((done) => other.listen(0, '127.0.0.1', done));
     const context = await browser.newContext();
-    const page = await context.newPage();
-    await page.goto(`http://127.0.0.1:${(other.address() as AddressInfo).port}/`);
-    const frame = page.frameLocator('iframe');
-    await frame.locator('#framed').waitFor({ timeout: 15000 });
-    assert.match((await frame.locator('body').innerText()) ?? '', /Open this page on its own/);
-    assert.equal(await frame.locator('#btn-scan').count(), 0);
-    assert.equal(await frame.locator('a').getAttribute('href'), server.url);
-    await context.close();
-    other.close();
+    try {
+      const page = await context.newPage();
+      await page.goto(`http://127.0.0.1:${(other.address() as AddressInfo).port}/`);
+      const frame = page.frameLocator('iframe');
+      await frame.locator('#framed').waitFor({ timeout: 15000 });
+      assert.match((await frame.locator('body').innerText()) ?? '', /Open this page on its own/);
+      assert.equal(await frame.locator('#btn-scan').count(), 0);
+      assert.equal(await frame.locator('a').getAttribute('href'), server.url);
+    } finally {
+      await context.close();
+      other.close();
+    }
   });
 });
 
@@ -352,6 +355,71 @@ describe('late work never replaces a newer card', () => {
     await r.context.close();
   });
 
+  /** Makes the next signature check take this long. */
+  const slowNextCheck = (page: Page, ms: number) =>
+    page.evaluate((delay) => {
+      const s = crypto.subtle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+      const real = s.verify.bind(s);
+      let first = true;
+      s.verify = async (...a) => {
+        if (first) {
+          first = false;
+          await new Promise((r) => setTimeout(r, delay));
+        }
+        return real(...a);
+      };
+    }, ms);
+  const drop = (page: Page, card: string) => dropFiles(page, [{ name: 'card.txt', type: 'text/plain', base64: Buffer.from(card).toString('base64') }]);
+
+  test('a check that is cancelled does not come back', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await r.page.waitForSelector('#key-chip:not([hidden])');
+    await slowNextCheck(r.page, 1000);
+    await drop(r.page, fx.card);
+    await r.page.click('#busy-cancel');
+    await r.page.waitForTimeout(1500);
+    assert.ok(await r.page.isVisible('#view-start'));
+    await r.context.close();
+  });
+
+  test('a slow check of card A does not replace card B', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await r.page.waitForSelector('#key-chip:not([hidden])');
+    await slowNextCheck(r.page, 1000);
+    await drop(r.page, fx.card);
+    await r.page.waitForSelector('#view-busy:not([hidden])');
+    await drop(r.page, fx.card2);
+    await waitVerdict(r.page, 'VERIFIED');
+    await r.page.waitForTimeout(1500);
+    assert.match(await text(r.page), /Sam Sample/);
+    assert.doesNotMatch(await text(r.page), /Alex/);
+    await r.context.close();
+  });
+
+  test('a photo that fails late changes its own card’s page only', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await r.page.waitForSelector('#key-chip:not([hidden])');
+    // on its own: the photo and the request to compare it both go away
+    await drop(r.page, fx.emptyPng);
+    await r.page.waitForSelector('.photo-missing');
+    assert.match(await text(r.page), /Robin Example/);
+    assert.doesNotMatch(await text(r.page), /compare the photo/);
+    // with another card on the page by then: that card is left alone
+    await slowNextPicture(r.page, 1000);
+    await drop(r.page, fx.emptyPng);
+    await r.page.waitForSelector('#photo[data-ready="false"]');
+    await drop(r.page, fx.card2);
+    await photoLevels(r.page);
+    await r.page.waitForTimeout(1500);
+    assert.match(await text(r.page), /Sam Sample/);
+    assert.match(await text(r.page), /compare the photo/);
+    assert.match(await text(r.page), /The face in the photo matches/);
+    await r.context.close();
+  });
+
   test('reading can be cancelled, and its result does not come back', { timeout: 60000 }, async () => {
     const r = await openPage(browser, server.url);
     await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
@@ -416,6 +484,19 @@ describe('late work never replaces a newer card', () => {
     await waitVerdict(r.page, 'KEY_NEEDED');
     assert.match((await r.page.textContent('.key-error')) ?? '', /private key/i);
     assert.equal(await r.page.isVisible('#key-chip'), false);
+    await r.context.close();
+  });
+
+  test('a key problem dropped with an unreadable picture is not shown on a later card', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await dropFiles(r.page, [
+      { name: 'key.pem', type: '', base64: Buffer.from(await privatePkcs8Pem(fx.key)).toString('base64') },
+      { name: 'blank.png', type: 'image/png', base64: Buffer.from(pngGradient(300, 300)).toString('base64') },
+    ]);
+    await r.page.waitForSelector('#view-message:not([hidden])', { timeout: 30000 });
+    await dropFiles(r.page, [{ name: 'card.txt', type: 'text/plain', base64: Buffer.from(fx.card).toString('base64') }]);
+    await waitVerdict(r.page, 'KEY_NEEDED');
+    assert.equal(await r.page.$('.key-error'), null);
     await r.context.close();
   });
 
