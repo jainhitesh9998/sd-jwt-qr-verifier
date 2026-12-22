@@ -118,6 +118,7 @@ export function startApp(selfSource: string | null): void {
     keyOp++;
     state.store = emptyStore();
     state.keySources = [];
+    state.keyError = null;
     updateChip();
     announce('Issuer key removed.');
     if (state.pending) void verifyPending();
@@ -459,12 +460,13 @@ export function startApp(selfSource: string | null): void {
   async function finishKeys(store: KeyStore, sources: string[], errors: string[], withCard: number): Promise<boolean> {
     state.store = store;
     state.keySources = sources;
-    state.keyError = null;
+    state.keyError = errors.length && !withCard ? errors.join(' ') : null;
     updateChip();
     if (errors.length && withCard) carriedKeyError = { card: withCard, text: errors.join(' ') };
-    else if (errors.length) showKeyError(errors.join(' '));
     else if (!withCard) {
+      // a card on the page is always checked again with the new keys, even if a file was bad
       if (state.pending) await verifyPending();
+      else if (errors.length) showKeyError(errors.join(' '));
       else if (reading || current === 'camera') announce('Issuer key loaded.');
       else {
         announce('Issuer key loaded. Now scan the card.');
@@ -774,6 +776,7 @@ export function startApp(selfSource: string | null): void {
       const s = r.signer!;
       root.append(h('section', { class: 'signer' }, h('h2', {}, 'Who signed it'), s.trust === 'supplied-key' ? h('p', {}, s.explanation) : h('p', {}, h('strong', {}, s.name), '. ', s.explanation)));
       const notes = r.notes.filter((n) => !n.startsWith('Up to '));
+      if (state.keyError) notes.unshift(`One of the key files you added was not used. ${state.keyError}`);
       if (notes.length) root.append(h('ul', { class: 'notes' }, ...notes.map((n) => h('li', {}, icon('info'), h('span', {}, n)))));
       root.append(anotherButton(), technical(r));
     } else {

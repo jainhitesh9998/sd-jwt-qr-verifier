@@ -150,7 +150,7 @@ export function namesMatch(child: CertInfo, issuer: CertInfo): boolean {
   return bytesEqual(child.issuerDer, issuer.subjectDer) || child.issuer === issuer.subject;
 }
 
-async function signedBy(child: CertInfo, issuer: CertInfo): Promise<boolean> {
+export async function signedBy(child: CertInfo, issuer: CertInfo): Promise<boolean> {
   try {
     return await child.cert.verify({ publicKey: issuer.cert.publicKey, signatureOnly: true });
   } catch {

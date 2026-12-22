@@ -515,6 +515,29 @@ describe('late work never replaces a newer card', () => {
     await r.context.close();
   });
 
+  test('changing to one good and one bad key file checks the card again and says which file was bad', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    const bad = { name: 'private.pem', text: await privatePkcs8Pem(fx.key) };
+    const change = async (jwks: string): Promise<void> => {
+      await r.page.evaluate(() => document.getElementById('key-change')!.click());
+      await chooseKeys(r.page, [{ name: 'keys.json', text: jwks }, bad]);
+    };
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await dropFiles(r.page, [{ name: 'card.txt', type: 'text/plain', base64: Buffer.from(fx.card2).toString('base64') }]);
+    await waitVerdict(r.page, 'VERIFIED');
+    await change(fx.jwks); // still the right key: still verified, with a note about the other file
+    await r.page.waitForFunction(() => /private\.pem/.test(document.querySelector('.notes')?.textContent ?? ''));
+    await waitVerdict(r.page, 'VERIFIED');
+    await change(fx.otherJwks); // no longer the right key
+    await waitVerdict(r.page, 'KEY_NEEDED');
+    assert.equal(await r.page.textContent('#verdict-title'), 'Issuer not confirmed');
+    assert.match((await r.page.textContent('.key-error')) ?? '', /private\.pem/);
+    await r.page.click('#key-remove');
+    await r.page.waitForFunction(() => document.getElementById('verdict-title')?.textContent === 'Issuer key needed');
+    assert.equal(await r.page.locator('.key-error').count(), 0);
+    await r.context.close();
+  });
+
   test('the key chip does not overlap its buttons at 320 px', { timeout: 60000 }, async () => {
     const r = await openPage(browser, server.url, { width: 320, height: 700 });
     await chooseKeys(r.page, [{ name: 'a-long-issuer-key-file-name.json', text: fx.jwks }]);

@@ -8,7 +8,7 @@ import { describeSuppliedKey, type KeyStore, type SuppliedKey } from './keys.ts'
 import { CLOCK_SKEW_SECONDS, MAX_X5C_CERTS } from './limits.ts';
 import { describeReason, kindOf, VerifyError, type ReasonCode, type ReasonKind } from './reasons.ts';
 import { parseSdJwt, processDisclosures, sdHashAlgorithm, type ParsedSdJwt } from './sdjwt.ts';
-import { buildChain, checkSignerCertificate, formatDay, namesMatch, parseCertificate, shortName, type CertInfo, type ChainResult } from './x509.ts';
+import { buildChain, checkSignerCertificate, formatDay, namesMatch, parseCertificate, shortName, signedBy, type CertInfo, type ChainResult } from './x509.ts';
 
 export type Verdict = 'VERIFIED' | 'NOT_VERIFIED' | 'KEY_NEEDED' | 'SIGNER_NOT_TRUSTED';
 
@@ -200,9 +200,9 @@ async function tryCaKeys(parsed: ParsedSdJwt, alg: string, info: AlgInfo, cas: C
  * marked as a CA, which is why the other added certificates are looked at too.
  */
 async function chainToAddedCa(leaf: CertInfo, intermediates: CertInfo[], store: KeyStore, confirmed: boolean, ctx: Ctx): Promise<ChainResult | null> {
-  // a self-issued signer names itself, so another certificate of that name is just another signer
-  const selfIssued = namesMatch(leaf, leaf);
-  const notMarkedCa = confirmed && !selfIssued ? store.keys.flatMap((k) => (k.cert && namesMatch(leaf, k.cert) ? [k.cert] : [])) : [];
+  // a self-signed signer has no issuer, so another certificate of its name is just another signer
+  const selfSigned = namesMatch(leaf, leaf) && (await signedBy(leaf, leaf));
+  const notMarkedCa = confirmed && !selfSigned ? store.keys.flatMap((k) => (k.cert && k.cert.sha256 !== leaf.sha256 && namesMatch(leaf, k.cert) ? [k.cert] : [])) : [];
   const cas = [...store.cas, ...notMarkedCa];
   if (cas.length === 0) return null;
   try {

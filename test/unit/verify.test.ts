@@ -487,6 +487,16 @@ describe('refusals', () => {
     }
   });
 
+  test('the same when signer and issuer have the same name but the signer is not self-signed', async () => {
+    const name = 'CN=Example Signer,O=Example Issuer';
+    const pki = await makePki('ES256', { ca: { subject: name, ca: false, keyUsage: KeyUsageFlags.keyCertSign }, signer: { subject: name } });
+    const store = mergeStores(await parseKeyInput(certPem(pki.signer), 's.pem'), await parseKeyInput(certPem(pki.ca), 'ca.pem'));
+    for (const header of [undefined, x5cHeader(pki.signer)]) {
+      const { token } = await issue({ key: pki.signerKey, header });
+      expectRefused(await verifyCard(token, store), 'CHAIN_CA_INVALID');
+    }
+  });
+
   test('the issuer’s own CA, expired, is refused even when the signer’s certificate was added', async () => {
     const pki = await makePki('ES256', { ca: { notBefore: new Date(Date.now() - 400 * DAY), notAfter: new Date(Date.now() - DAY) } });
     const store = mergeStores(await parseKeyInput(certPem(pki.signer), 's.pem'), await parseKeyInput(certPem(pki.ca), 'ca.pem'));
