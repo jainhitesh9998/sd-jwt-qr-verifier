@@ -1169,6 +1169,13 @@ main {
 
 /* very narrow: small phones and phones zoomed to 200% */
 @media (max-width: 300px) {
+  .bar-in {
+    padding: 0 10px;
+  }
+  .brand {
+    gap: 8px;
+    font-size: 1rem;
+  }
   main {
     padding-left: 10px;
     padding-right: 10px;
