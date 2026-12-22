@@ -1,0 +1,9 @@
+node_modules/
+test-output/
+*.log
+.DS_Store
+# never commit key material
+*.p12
+*.pfx
+*.key
+*private*.pem
