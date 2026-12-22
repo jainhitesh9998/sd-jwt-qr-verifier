@@ -65,14 +65,18 @@ function decodeJson(segment: string, what: string): JsonValue {
   }
 }
 
-/** Removes only whitespace and line breaks around the text. */
+/**
+ * Removes whitespace and line breaks, also inside the text: e-mail and chat programs wrap long
+ * codes. Whitespace is never part of a card's code, and the signature is checked over the rest.
+ */
 export function trimInput(input: string): string {
   if (input.length > MAX_RAW_INPUT_CHARS) throw new VerifyError('INPUT_TOO_LARGE');
-  return input.replace(/^\s+/, '').replace(/\s+$/, '');
+  return input.replace(/\s+/g, '');
 }
 
 export function looksLikeSdJwt(text: string): boolean {
-  const t = text.trim();
+  if (text.length > MAX_RAW_INPUT_CHARS) return false;
+  const t = trimInput(text);
   return t.length > 20 && t.length <= MAX_TOKEN_CHARS && TOKEN_CHARS.test(t) && t.includes('~') && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+~/.test(t);
 }
 

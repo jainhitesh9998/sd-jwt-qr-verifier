@@ -1,10 +1,12 @@
 import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
+import { classifyText } from '../../src/core/classify.ts';
 import { b64urlDecode, b64urlEncode, utf8Encode } from '../../src/core/bytes.ts';
 import { emptyStore, mergeStores, parseKeyInput, type KeyStore } from '../../src/core/keys.ts';
 import { verifyCard, type VerifyResult } from '../../src/core/verify.ts';
 import type { ReasonCode } from '../../src/core/reasons.ts';
 import { certB64, certPem, makeCert, makePki } from '../helpers/certs.ts';
+import type { X509Certificate } from '@peculiar/x509';
 import { b64json, defaultPlain, issue, jwksOf, makeDisclosure, makeKey, salt, signBytes, signRaw, type TestKey } from '../helpers/issuer.ts';
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -18,6 +20,14 @@ function expectRefused(r: VerifyResult, code: ReasonCode, verdict = 'NOT_VERIFIE
   assert.equal(r.reason?.code, code, `expected ${code}, got ${r.reason?.code} (${r.reason?.detail ?? ''})`);
   assert.equal(r.verdict, verdict);
 }
+
+/** The CA certificate of some other issuer, as left loaded after an earlier card. */
+async function unrelatedCa(): Promise<KeyStore> {
+  const other = await makePki('ES256', { ca: { subject: 'CN=Other Test CA,O=Other Issuer' } });
+  return parseKeyInput(certPem(other.ca), 'other-ca.pem');
+}
+
+const x5cHeader = (...certs: X509Certificate[]) => ({ alg: 'ES256', typ: 'dc+sd-jwt', x5c: certs.map(certB64) });
 
 function flipChar(s: string, index: number): string {
   const c = s[index];
@@ -163,6 +173,54 @@ describe('accepted cards', () => {
     assert.ok(r.notes.some((n) => n.includes('does not check it')));
     assert.ok(r.notes.some((n) => n.includes('Revocation is not checked')));
     assert.ok(!r.checks.some((c) => /key binding/i.test(c.text) && c.ok));
+  });
+
+  describe('a CA certificate left over from another issuer does not make a genuine card fail', () => {
+    const checkSetAside = (r: VerifyResult, trust: string): void => {
+      assert.equal(r.verdict, 'VERIFIED', r.reason?.code);
+      assert.equal(r.signer?.trust, trust);
+      assert.equal(r.signer?.ca?.subject.includes('Other') ?? false, false);
+      assert.ok(r.notes.some((n) => n.includes('“Other Test CA, Other Issuer”') && n.includes('different issuer')));
+      assert.ok(!r.checks.some((c) => c.text.includes('Other Test CA')));
+    };
+
+    test('signer certificate added', async () => {
+      const pki = await makePki();
+      const { token } = await issue({ key: pki.signerKey });
+      checkSetAside(await verifyCard(token, mergeStores(await unrelatedCa(), await parseKeyInput(certPem(pki.signer), 's.pem'))), 'supplied-key');
+    });
+
+    test('header x5c, with the signer certificate or its bare public key added', async () => {
+      const pki = await makePki();
+      const { token } = await issue({ key: pki.signerKey, header: x5cHeader(pki.signer) });
+      for (const input of [certPem(pki.signer), pki.signerKey.spkiPem]) {
+        checkSetAside(await verifyCard(token, mergeStores(await unrelatedCa(), await parseKeyInput(input, 's.pem'))), 'supplied-key');
+      }
+    });
+
+    test('JWKS that carries its own chain', async () => {
+      const pki = await makePki();
+      const jwks = jwksOf({ jwk: pki.signerKey.publicJwk, kid: pki.signerKey.thumbprint, extra: { x5c: [certB64(pki.signer), certB64(pki.ca)] } });
+      const { token } = await issue({ key: pki.signerKey });
+      checkSetAside(await verifyCard(token, mergeStores(await unrelatedCa(), await parseKeyInput(jwks, 'jwks.json'))), 'key-file');
+    });
+
+    test('the right CA next to it is still the one used', async () => {
+      const pki = await makePki();
+      const { token } = await issue({ key: pki.signerKey, header: x5cHeader(pki.signer) });
+      const r = await verifyCard(token, mergeStores(await unrelatedCa(), await parseKeyInput(certPem(pki.ca), 'ca.pem')));
+      assert.equal(r.verdict, 'VERIFIED', r.reason?.code);
+      assert.equal(r.signer?.trust, 'supplied-ca');
+      assert.ok(!r.notes.some((n) => n.includes('different issuer')));
+    });
+  });
+
+  test('a code wrapped over several lines is read', async () => {
+    const key = await makeKey();
+    const { token } = await issue({ key });
+    const wrapped = token.replace(/(.{64})/g, '$1\r\n  ');
+    assert.equal(classifyText(wrapped), 'token');
+    assert.equal((await verifyCard(wrapped, await jwksStore(key))).verdict, 'VERIFIED');
   });
 
   test('surrounding whitespace and line breaks are trimmed', async () => {
@@ -372,6 +430,35 @@ describe('refusals', () => {
     expectRefused(await verifyCard(token, store), 'CHAIN_BROKEN');
   });
 
+  test('header x5c with only an unrelated CA added is refused', async () => {
+    const pki = await makePki();
+    const { token } = await issue({ key: pki.signerKey, header: x5cHeader(pki.signer) });
+    expectRefused(await verifyCard(token, await unrelatedCa()), 'CHAIN_BROKEN');
+  });
+
+  test('header x5c with an unrelated CA and an unrelated key is refused', async () => {
+    const pki = await makePki();
+    const { token } = await issue({ key: pki.signerKey, header: x5cHeader(pki.signer) });
+    expectRefused(await verifyCard(token, mergeStores(await unrelatedCa(), await jwksStore(await makeKey()))), 'CHAIN_BROKEN');
+  });
+
+  test('header x5c: a CA with the issuer’s name but another key is refused even when the signer’s key was added', async () => {
+    const pki = await makePki();
+    const other = await makePki();
+    const { token } = await issue({ key: pki.signerKey, header: x5cHeader(pki.signer) });
+    const store = mergeStores(await parseKeyInput(certPem(pki.signer), 's.pem'), await parseKeyInput(certPem(other.ca), 'ca.pem'));
+    expectRefused(await verifyCard(token, store), 'CHAIN_BROKEN');
+    // an unrelated CA next to it does not change that
+    expectRefused(await verifyCard(token, mergeStores(store, await unrelatedCa())), 'CHAIN_BROKEN');
+  });
+
+  test('the issuer’s own CA, expired, is refused even when the signer’s certificate was added', async () => {
+    const pki = await makePki('ES256', { ca: { notBefore: new Date(Date.now() - 400 * DAY), notAfter: new Date(Date.now() - DAY) } });
+    const store = mergeStores(await parseKeyInput(certPem(pki.signer), 's.pem'), await parseKeyInput(certPem(pki.ca), 'ca.pem'));
+    const { token } = await issue({ key: pki.signerKey });
+    expectRefused(await verifyCard(token, mergeStores(store, await unrelatedCa())), 'CHAIN_CA_INVALID');
+  });
+
   test('expired signer certificate', async () => {
     const pki = await makePki('ES256', { signer: { notBefore: new Date(Date.now() - 400 * DAY), notAfter: new Date(Date.now() - DAY) } });
     const { token } = await issue({ key: pki.signerKey });
@@ -489,14 +576,13 @@ describe('refusals', () => {
     expectRefused(r, 'INPUT_TOO_LARGE');
   });
 
-  test('not an SD-JWT: plain text, a URL, a plain JWT, inner whitespace', async () => {
+  test('not an SD-JWT: plain text, a URL, a plain JWT', async () => {
     expectRefused(await verifyCard('https://example.com/card/123', emptyStore()), 'INPUT_BAD_CHARS');
     expectRefused(await verifyCard('hello', emptyStore()), 'NOT_SD_JWT');
     expectRefused(await verifyCard('', emptyStore()), 'INPUT_EMPTY');
     const key = await makeKey();
-    const { jws, token } = await issue({ key });
+    const { jws } = await issue({ key });
     expectRefused(await verifyCard(jws, emptyStore()), 'NOT_SD_JWT');
-    expectRefused(await verifyCard(token.slice(0, 40) + ' ' + token.slice(40), emptyStore()), 'INPUT_BAD_CHARS');
   });
 
   test('strict base64url: padding, foreign characters, non-canonical trailing bits', async () => {

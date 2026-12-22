@@ -142,7 +142,7 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
     case 'KEY_NEEDED_CA_ONLY':
       return { text: 'You added a CA certificate, but this card does not carry its signer’s certificate, so the CA alone cannot confirm it.', next: 'Also add the signer’s certificate or public key from the issuer.' };
     case 'KEY_NOT_NAMED':
-      return { text: 'The key you added is not the one this card was signed with.', next: 'Choose the key file for this card’s issuer.' };
+      return { text: 'This card was not signed with the issuer key you added.', next: 'Do not accept it unless a key you get from this card’s issuer confirms it.' };
     case 'KEY_ALG_MISMATCH':
       return { text: `The key does not fit the card’s signature${detail ? ` (${detail})` : ''}.`, next: 'Check that you have the right key from the issuer. If you do, do not accept this card.' };
     case 'SIGNATURE_INVALID':

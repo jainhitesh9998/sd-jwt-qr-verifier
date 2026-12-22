@@ -4,6 +4,8 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { join } from 'node:path';
 import type { Browser, Page } from 'playwright-core';
 import { cardPhoto, y4mVideo } from '../helpers/qr.ts';
@@ -193,6 +195,31 @@ describe('the key step (item 4)', () => {
     await r.context.close();
   });
 
+  test('a CA certificate left from another issuer: adding this card’s signer certificate still verifies it', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'other-ca.pem', text: fx.unrelatedCa }]);
+    await r.page.waitForSelector('#key-chip:not([hidden])');
+    await dropFiles(r.page, [{ name: 'card.txt', type: 'text/plain', base64: Buffer.from(fx.certCard).toString('base64') }]);
+    await waitVerdict(r.page, 'NOT_VERIFIED');
+    await chooseKeys(r.page, [{ name: 'signer.pem', text: fx.certCardSigner }]);
+    await waitVerdict(r.page, 'VERIFIED');
+    assert.match((await r.page.innerText('#result-root')) ?? '', /Kim Specimen/);
+    await r.context.close();
+  });
+
+  test('a card from another issuer, with a key already loaded: a warning, not a friendly "key needed"', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'other-issuer.json', text: fx.otherJwks }]);
+    await r.page.waitForSelector('#key-chip:not([hidden])');
+    await chooseImage(r.page, 'card.png', fx.cardQr);
+    await waitVerdict(r.page, 'KEY_NEEDED');
+    assert.equal(await r.page.textContent('#verdict-title'), 'Issuer not confirmed');
+    assert.match((await r.page.getAttribute('#verdict', 'class')) ?? '', /verdict-warn/);
+    assert.match((await r.page.textContent('#verdict')) ?? '', /was not signed with the issuer key you added.*Do not accept it/);
+    assert.ok(await r.page.isVisible('#key-choose'));
+    await r.context.close();
+  });
+
   test('remove the key from the chip', { timeout: 60000 }, async () => {
     const r = await openPage(browser, server.url);
     await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
@@ -228,6 +255,26 @@ describe('errors say what happened (item 6)', () => {
   });
 });
 
+describe('inside another page', () => {
+  test('the verifier does not run in a frame', { timeout: 60000 }, async () => {
+    const other = createServer((_, res) => {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      res.end(`<!doctype html><iframe src="${server.url}" width="400" height="600"></iframe>`);
+    });
+    await new Promise<void>((done) => other.listen(0, '127.0.0.1', done));
+    const context = await browser.newContext();
+    const page = await context.newPage();
+    await page.goto(`http://127.0.0.1:${(other.address() as AddressInfo).port}/`);
+    const frame = page.frameLocator('iframe');
+    await frame.locator('#framed').waitFor({ timeout: 15000 });
+    assert.match((await frame.locator('body').innerText()) ?? '', /Open this page on its own/);
+    assert.equal(await frame.locator('#btn-scan').count(), 0);
+    assert.equal(await frame.locator('a').getAttribute('href'), server.url);
+    await context.close();
+    other.close();
+  });
+});
+
 describe('late work never replaces a newer card', () => {
   /** Makes opening the next picture take this long. */
   const slowNextPicture = (page: Page, ms: number) =>
@@ -257,6 +304,19 @@ describe('late work never replaces a newer card', () => {
     assert.match(await text(r.page), /Sam Sample/);
     assert.doesNotMatch(await text(r.page), /Alex/);
     assert.ok(await r.page.isVisible('#view-result'));
+    await r.context.close();
+  });
+
+  test('reading can be cancelled, and its result does not come back', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await slowNextPicture(r.page, 1200);
+    await chooseImage(r.page, 'a.png', fx.cardQr);
+    await r.page.click('#busy-cancel');
+    assert.ok(await r.page.isVisible('#view-start'));
+    await r.page.waitForTimeout(2500);
+    assert.ok(await r.page.isVisible('#view-start'));
+    assert.equal(await r.page.isVisible('#verdict'), false);
     await r.context.close();
   });
 

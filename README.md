@@ -30,7 +30,8 @@ nothing after it is closed, and also works when saved and opened from disk.
 | --- | --- |
 | **Verified** | The card was signed with the issuer key you supplied, nothing in it was changed, every disclosed detail matches the signed digests, and it is within its validity dates. |
 | **Not verified** | Something failed: the signature, a changed or added detail, the dates, the certificate chain, or the format. The page says which, in plain words. No photo is shown and nothing on the card should be relied on. |
-| **Issuer key needed** | The code was read, but there is no key yet (or the key given is not the one the card names). Add the issuer's key; the card is checked again without rescanning. |
+| **Issuer key needed** | The code was read, but there is no key yet. Add the issuer's key; the card is checked again without rescanning. |
+| **Issuer not confirmed** | The card was not signed with the issuer key you added. Do not accept it unless a key you get from this card's issuer confirms it. |
 | **Signed, but signer not confirmed** | The card carries its own certificate and its signature is correct, but nothing you supplied confirms that certificate belongs to the issuer. Add the issuer's CA certificate or key. This is never shown as good. |
 
 "Could not read the code" and "Not an ID card code" are not verdicts about the
@@ -46,6 +47,10 @@ card: they mean the page could not get a card out of the picture.
 - **It is only as trustworthy as the key you supplied.** If the key did not come
   from the issuer, the result means nothing. A JWKS that contains its own
   certificate chain is trusted as a file, not as an independent anchor.
+- **A CA certificate from another issuer is set aside, not failed on,** when you
+  also added this card's own signer key or certificate. The page says so in a
+  note. A CA certificate with the same name as the card's CA is never set aside:
+  if the chain does not hold together, the card is refused.
 - **Key binding is not checked.** If the code ends with a holder key-binding
   JWT, the page says so but does not verify it.
 - Hidden details (selective disclosure) are not shown; the page says how many

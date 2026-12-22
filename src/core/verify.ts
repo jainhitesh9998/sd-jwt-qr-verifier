@@ -8,7 +8,7 @@ import { describeSuppliedKey, type KeyStore, type SuppliedKey } from './keys.ts'
 import { CLOCK_SKEW_SECONDS, MAX_X5C_CERTS } from './limits.ts';
 import { describeReason, kindOf, VerifyError, type ReasonCode, type ReasonKind } from './reasons.ts';
 import { parseSdJwt, processDisclosures, sdHashAlgorithm, type ParsedSdJwt } from './sdjwt.ts';
-import { buildChain, checkSignerCertificate, formatDay, parseCertificate, shortName, type CertInfo } from './x509.ts';
+import { buildChain, checkSignerCertificate, formatDay, namesMatch, parseCertificate, shortName, type CertInfo, type ChainResult } from './x509.ts';
 
 export type Verdict = 'VERIFIED' | 'NOT_VERIFIED' | 'KEY_NEEDED' | 'SIGNER_NOT_TRUSTED';
 
@@ -189,6 +189,29 @@ async function tryCaKeys(parsed: ParsedSdJwt, alg: string, info: AlgInfo, cas: C
   return false;
 }
 
+/**
+ * The path from a signer certificate to one of the CA certificates the user added.
+ *
+ * `confirmed` says that the user also supplied this very signer's key or certificate. Then a CA
+ * certificate of an unrelated issuer (left over from an earlier card, say) must not make a
+ * genuine card fail: it is set aside with a note, and null is returned. A CA certificate that
+ * carries the name of this signer's issuer is never set aside: if the path does not hold
+ * together, the card is refused.
+ */
+async function chainToAddedCa(leaf: CertInfo, intermediates: CertInfo[], cas: CertInfo[], confirmed: boolean, ctx: Ctx): Promise<ChainResult | null> {
+  if (cas.length === 0) return null;
+  try {
+    return await buildChain(leaf, intermediates, cas, ctx.now);
+  } catch (e) {
+    const unrelated = !cas.some((ca) => [leaf, ...intermediates].some((c) => namesMatch(c, ca)));
+    if (confirmed && unrelated && e instanceof VerifyError && e.code === 'CHAIN_BROKEN') {
+      ctx.notes.push(`The CA certificate you added (${cas.map((c) => `“${shortName(c.subject)}”`).join(', ')}) belongs to a different issuer. It was not used for this card.`);
+      return null;
+    }
+    throw e;
+  }
+}
+
 /** Signature, key choice and trust when the card carries its own certificate (x5c). */
 async function withHeaderCertificate(
   parsed: ParsedSdJwt,
@@ -207,8 +230,8 @@ async function withHeaderCertificate(
 
   const pinned = store.keys.find((k) => k.thumbprint === leaf.thumbprint);
   const intermediates = [...chain.slice(1), ...(pinned?.chain ?? [])];
-  if (store.cas.length > 0) {
-    const r = await buildChain(leaf, intermediates, store.cas, ctx.now);
+  const r = await chainToAddedCa(leaf, intermediates, store.cas, pinned !== undefined, ctx);
+  if (r) {
     pass(ctx, `The signer certificate chains to the CA certificate you added (“${shortName(r.anchor.subject)}”)`);
     return {
       trust: 'supplied-ca',
@@ -305,16 +328,16 @@ async function withSuppliedKeys(
   const cert = signer.cert;
   checkSignerCertificate(cert, ctx.now);
   pass(ctx, `The signer certificate is valid now (until ${formatDay(cert.notAfter)}), is not a CA and may sign`);
-  if (store.cas.length > 0) {
-    const r = await buildChain(cert, signer.chain, store.cas, ctx.now);
-    pass(ctx, `The signer certificate chains to the CA certificate you added (“${shortName(r.anchor.subject)}”)`);
+  const byCa = await chainToAddedCa(cert, signer.chain, store.cas, true, ctx);
+  if (byCa) {
+    pass(ctx, `The signer certificate chains to the CA certificate you added (“${shortName(byCa.anchor.subject)}”)`);
     return {
       trust: 'supplied-ca',
       name: shortName(cert.subject),
       key: signer,
       certificate: certSummary(cert),
-      ca: { subject: r.anchor.subject },
-      explanation: `Its certificate was issued by the CA certificate you added (“${shortName(r.anchor.subject)}”).`,
+      ca: { subject: byCa.anchor.subject },
+      explanation: `Its certificate was issued by the CA certificate you added (“${shortName(byCa.anchor.subject)}”).`,
     };
   }
   if (signer.chain.length > 0) {

@@ -577,6 +577,15 @@ export function startApp(selfSource: string | null): void {
         next = reason?.next ?? null;
         break;
       case 'KEY_NEEDED':
+        if (r.reason?.code === 'KEY_NOT_NAMED') {
+          // a key is loaded and it is not this card's: a warning, not a first step
+          cls = 'warn';
+          ic = 'warn';
+          title = 'Issuer not confirmed';
+          sub = reason?.text ?? '';
+          next = reason?.next ?? null;
+          break;
+        }
         cls = 'key';
         ic = 'key';
         title = 'Issuer key needed';
@@ -604,7 +613,7 @@ export function startApp(selfSource: string | null): void {
     const code = r.reason?.code;
     let why: string | null;
     if (code === 'KEY_NEEDED') why = null;
-    else if (code === 'KEY_NOT_NAMED') why = 'The key you added is not the one this card was signed with. Add the key of this card’s issuer.';
+    else if (code === 'KEY_NOT_NAMED') why = 'If the card comes from a different issuer, add that issuer’s key.';
     else if (code === 'KEY_NEEDED_CA_ONLY') why = 'You added a CA certificate. This card does not carry its own certificate, so also add the signer’s certificate or public key.';
     else if (code === 'SIGNER_NOT_TRUSTED') why = 'To confirm who signed it, add the issuer’s CA certificate or key.';
     else if (code === 'CHAIN_BROKEN') why = 'The CA certificate you added did not issue this card’s signer. If you have the issuer’s right CA certificate or key, add it.';
@@ -807,6 +816,7 @@ export function startApp(selfSource: string | null): void {
     const text = byId<HTMLTextAreaElement>('paste-text').value;
     void handleText(text);
   });
+  byId('busy-cancel').addEventListener('click', goStart);
   byId('cam-cancel').addEventListener('click', () => {
     stopCamera();
     goStart();

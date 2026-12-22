@@ -145,7 +145,8 @@ export function checkSignerCertificate(c: CertInfo, nowSec: number): void {
   if (c.keyUsage !== undefined && (c.keyUsage & KeyUsageFlags.digitalSignature) === 0) throw new VerifyError('CERT_KEY_USAGE');
 }
 
-function namesMatch(child: CertInfo, issuer: CertInfo): boolean {
+/** True when `issuer` carries the name that `child` gives as its issuer. */
+export function namesMatch(child: CertInfo, issuer: CertInfo): boolean {
   return bytesEqual(child.issuerDer, issuer.subjectDer) || child.issuer === issuer.subject;
 }
 
