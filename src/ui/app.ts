@@ -26,6 +26,8 @@ interface State {
 const MAX_IMAGE_FILE = 40 * 1024 * 1024;
 const MAX_TEXT_FILE = 300 * 1024;
 const BUSY_DELAY_MS = 300;
+const COMPARE_PHOTO = 'Compare the photo and details with the person and the printed card.';
+const COMPARE_NO_PHOTO = 'Compare the details with the printed card, and check another document with a photo.';
 
 export function startApp(selfSource: string | null): void {
   const decoder = new Decoder(selfSource);
@@ -42,8 +44,6 @@ export function startApp(selfSource: string | null): void {
   const fileKey = byId<HTMLInputElement>('file-key');
   const live = byId('live');
   const video = byId<HTMLVideoElement>('video');
-  const isMac = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-  byId('paste-shortcut').textContent = isMac ? '⌘V' : 'Ctrl+V';
 
   let keyReplace = false;
   let current: View = 'start';
@@ -136,7 +136,7 @@ export function startApp(selfSource: string | null): void {
 
   function message(kind: 'read' | 'camera' | 'notcard' | 'file', title: string, text: string, actions: Action[]): void {
     const box = byId('message-box');
-    box.className = `message message-${kind}`;
+    box.className = `surface message message-${kind}`;
     clear(box);
     const heading = h('h1', { id: 'message-title', attrs: { 'data-focus': '' } }, title);
     box.append(
@@ -146,7 +146,7 @@ export function startApp(selfSource: string | null): void {
         'div',
         { class: 'actions' },
         ...actions.map((a) =>
-          h('button', { class: `btn ${a.primary ? 'primary big' : 'secondary'}`, attrs: { type: 'button' }, on: { click: a.run } }, a.icon ? icon(a.icon) : null, a.label),
+          h('button', { class: `btn ${a.primary ? 'primary big' : 'secondary big'}`, attrs: { type: 'button' }, on: { click: a.run } }, a.icon ? icon(a.icon) : null, a.label),
         ),
       ),
     );
@@ -570,8 +570,8 @@ export function startApp(selfSource: string | null): void {
         cls = 'ok';
         ic = 'check';
         title = 'Verified';
-        sub = 'The code on this card is genuine: it was signed with the issuer’s key you added, and nothing in it has been changed since.';
-        next = r.claims && photoFromClaims(r.claims as JsonObject)?.image ? 'Now compare the photo below with the printed card and the person.' : null;
+        sub = 'The code on this card was signed with the issuer’s key and has not been changed.';
+        next = r.claims && photoFromClaims(r.claims as JsonObject)?.image ? COMPARE_PHOTO : COMPARE_NO_PHOTO;
         break;
       case 'NOT_VERIFIED':
         cls = 'bad';
@@ -593,7 +593,7 @@ export function startApp(selfSource: string | null): void {
         cls = 'key';
         ic = 'key';
         title = 'Issuer key needed';
-        sub = r.reason?.code === 'KEY_NEEDED' ? 'The code was read. To confirm the card is genuine, add the public key of the organisation that issued it.' : (reason?.text ?? '');
+        sub = r.reason?.code === 'KEY_NEEDED' ? 'The card was read. Add the issuer’s public key to confirm that it is genuine.' : (reason?.text ?? '');
         break;
       default: {
         cls = 'warn';
@@ -630,11 +630,11 @@ export function startApp(selfSource: string | null): void {
     if (r.signer?.certificate && code !== 'SIGNER_NOT_TRUSTED') names.push(`It says it was signed by “${shortName(r.signer.certificate.subject)}”.`);
     return h(
       'section',
-      { class: 'panel key-panel', id: 'key-panel', attrs: { 'aria-labelledby': 'key-title' } },
-      h('h2', { id: 'key-title' }, icon('key'), 'Add the issuer’s key'),
+      { class: 'surface key-panel', id: 'key-panel', attrs: { 'aria-label': 'Add the issuer’s key' } },
+      code === 'KEY_NEEDED' ? null : h('h2', {}, 'Add the issuer’s key'),
       why ? h('p', {}, why) : null,
       err,
-      h('p', { class: 'key-source' }, 'Get the key from the issuer, for example from their official website. Never use a key given to you by the person showing the card.'),
+      h('p', { class: 'key-source' }, 'Get it from the issuer, for example their official website. Never use a key given to you by the person showing the card.'),
       h(
         'button',
         { class: 'btn primary big', id: 'key-choose', attrs: { type: 'button' }, on: { click: () => openKeyPicker(false) } },
@@ -643,11 +643,11 @@ export function startApp(selfSource: string | null): void {
       ),
       h(
         'details',
-        { class: 'disclosure' },
-        h('summary', {}, 'Or paste the key'),
+        { class: 'quiet' },
+        h('summary', {}, 'Paste the key instead'),
         h(
           'div',
-          { class: 'disclosure-body' },
+          { class: 'quiet-body' },
           h('label', { attrs: { for: 'key-text' } }, 'Paste the key or certificate'),
           textarea,
           h('button', { class: 'btn secondary', id: 'key-use', attrs: { type: 'button' }, on: { click: () => void addKeys([{ name: 'pasted key', data: textarea.value }], false, 0) } }, 'Use this key'),
@@ -655,11 +655,11 @@ export function startApp(selfSource: string | null): void {
       ),
       h(
         'details',
-        { class: 'disclosure help' },
+        { class: 'quiet' },
         h('summary', {}, 'Which file do I need?'),
         h(
           'div',
-          { class: 'disclosure-body' },
+          { class: 'quiet-body' },
           h('p', {}, 'Any of these, from the issuer: a JWKS key set (.json), a single JWK (.json), a PEM public key (.pem), or a signer certificate (.pem, .crt or .cer). If the issuer uses a certificate chain, also add its CA certificate. You can choose several files at once.'),
           h('p', {}, 'Private keys are refused and never kept: you only ever need the public part.'),
           r.keyId ? h('p', { class: 'mono-wrap' }, `Key name on the card (kid): ${r.keyId}`) : null,
@@ -669,11 +669,11 @@ export function startApp(selfSource: string | null): void {
     );
   }
 
-  function sameChecklist(withPhoto: boolean): HTMLElement {
-    const items = withPhoto
-      ? ['The face in the photo matches the person in front of you.', 'The photo matches the one printed on the card.', 'The name and date of birth match the printed card.']
-      : ['The name and date of birth match the printed card.', 'There is no photo from the code to compare, so also check another document with a photo.'];
-    return h('ul', { class: 'checklist', id: 'same-list' }, ...items.map((t) => h('li', {}, icon('dot'), t)));
+  /** Who signed the card, in one line. How that was established is in the technical details. */
+  function signedBy(r: VerifyResult): HTMLElement {
+    const s = r.signer!;
+    const source = s.key ? `Confirmed with ${s.key.source}` : 'Confirmed with the CA certificate you added';
+    return h('section', { class: 'signer' }, h('h2', {}, 'Signed by'), h('p', { class: 'signer-name' }, s.certificate ? s.name : 'The issuer whose key you added'), h('p', { class: 'muted small' }, source));
   }
 
   function photoFigure(found: PhotoFound | undefined): HTMLElement {
@@ -689,12 +689,12 @@ export function startApp(selfSource: string | null): void {
     const dpr = Math.min(3, window.devicePixelRatio || 1);
     canvas.width = Math.round(cssWidth * dpr);
     canvas.height = Math.round(cssWidth * ratio * dpr);
-    const figure = h('figure', { class: 'photo' }, canvas, h('figcaption', {}, 'Photo stored in the card’s code'));
+    const figure = h('figure', { class: 'photo' }, canvas, h('figcaption', {}, 'Photo from the QR code'));
     void drawPhoto(canvas, found).catch(() => {
       if (!figure.isConnected) return; // another card is on the page now
       figure.replaceWith(h('div', { class: 'photo-missing' }, icon('person', 'icon icon-xl'), h('p', {}, 'The photo in the code could not be shown. The card itself checked out.')));
-      document.getElementById('same-list')?.replaceWith(sameChecklist(false));
-      document.getElementById('verdict-next')?.remove(); // it asks to compare the photo
+      const next = document.getElementById('verdict-next'); // it asks to compare the photo
+      if (next) next.textContent = COMPARE_NO_PHOTO;
     });
     return figure;
   }
@@ -721,11 +721,12 @@ export function startApp(selfSource: string | null): void {
   }
 
   function technical(r: VerifyResult): HTMLElement {
-    const body = h('div', { class: 'disclosure-body' });
+    const body = h('div', { class: 'quiet-body' });
     body.append(h('h3', {}, 'Checks'));
     const ul = h('ul', { class: 'checks' });
     for (const c of r.checks) ul.append(h('li', { class: c.ok ? 'pass' : 'fail' }, icon(c.ok ? 'tick' : 'cross'), h('span', {}, `${c.ok ? '' : 'Failed: '}${c.text}`)));
     body.append(ul);
+    if (r.verdict === 'VERIFIED' && r.signer) body.append(h('p', { class: 'small' }, r.signer.explanation));
     if (r.reason?.detail) body.append(h('p', { class: 'mono-wrap small' }, `Detail: ${r.reason.detail}`));
     if (r.signer?.certificate) {
       const c = r.signer.certificate;
@@ -741,7 +742,7 @@ export function startApp(selfSource: string | null): void {
     }
     if (r.header) body.append(h('h3', {}, 'Header'), h('pre', { class: 'raw' }, JSON.stringify(r.header, null, 2)));
     if (r.claims) body.append(h('h3', {}, 'Claims (after disclosures)'), h('pre', { class: 'raw' }, rawForDisplay(r.claims)));
-    return h('details', { class: 'disclosure tech', id: 'technical' }, h('summary', {}, 'Technical details'), body);
+    return h('details', { class: 'quiet', id: 'technical' }, h('summary', {}, 'Technical details'), body);
   }
 
   function anotherButton(primary = true): HTMLElement {
@@ -753,6 +754,7 @@ export function startApp(selfSource: string | null): void {
   function renderResult(r: VerifyResult, keepFocusOnKeyPanel: boolean): void {
     const root = byId('result-root');
     clear(root);
+    root.className = r.verdict === 'VERIFIED' ? 'result profile' : `result narrow${r.reason?.code === 'KEY_NEEDED' ? ' joined' : ''}`;
     root.append(verdictBlock(r));
     if (r.verdict === 'VERIFIED') {
       const claims = r.claims as JsonObject;
@@ -762,25 +764,16 @@ export function startApp(selfSource: string | null): void {
         'div',
         { class: 'details' },
         name ? h('p', { class: 'holder-name' }, name) : null,
-        rowsList(displayRows(claims, { photo: found?.claim })),
+        rowsList(displayRows(claims, { photo: found?.claim }).filter((x) => x.key !== 'vct')),
+        signedBy(r),
         r.hiddenCount > 0
           ? h('p', { class: 'hidden-note' }, icon('info'), h('span', {}, `Up to ${r.hiddenCount} more detail${r.hiddenCount === 1 ? ' is' : 's are'} hidden on this card.`))
           : null,
       );
-      root.append(h('div', { class: 'result-main' }, photoFigure(found), details));
-      root.append(
-        h(
-          'section',
-          { class: 'panel same-person', attrs: { 'aria-labelledby': 'same-title' } },
-          h('h2', { id: 'same-title' }, 'Is this the same person?'),
-          sameChecklist(Boolean(found?.image)),
-        ),
-      );
-      const s = r.signer!;
-      root.append(h('section', { class: 'signer' }, h('h2', {}, 'Who signed it'), s.trust === 'supplied-key' ? h('p', {}, s.explanation) : h('p', {}, h('strong', {}, s.name), '. ', s.explanation)));
+      root.append(h('div', { class: 'surface result-main' }, photoFigure(found), details));
       const notes = r.notes.filter((n) => !n.startsWith('Up to '));
       if (state.keyError) notes.unshift(unusedKeyNote(state.keyError));
-      if (notes.length) root.append(h('ul', { class: 'notes' }, ...notes.map((n) => h('li', {}, icon('info'), h('span', {}, n)))));
+      if (notes.length) details.append(h('ul', { class: 'notes' }, ...notes.map((n) => h('li', {}, icon('info'), h('span', {}, n)))));
       root.append(anotherButton(), technical(r));
     } else {
       if (r.retryWithKey) root.append(keyPanel(r));
@@ -791,9 +784,9 @@ export function startApp(selfSource: string | null): void {
           root.append(
             h(
               'details',
-              { class: 'disclosure unverified' },
-              h('summary', {}, 'Unverified contents (do not rely on these)'),
-              h('div', { class: 'disclosure-body' }, h('p', { class: 'muted small' }, 'This is what the card claims. It has not been confirmed, so the photo is not shown.'), rowsList(rows, 'fields compact')),
+              { class: 'quiet unverified' },
+              h('summary', {}, 'See what the card says (not verified)'),
+              h('div', { class: 'quiet-body' }, h('p', { class: 'unverified-warning' }, 'These details are not confirmed. Do not rely on them.'), rowsList(rows, 'fields compact')),
             ),
           );
         }

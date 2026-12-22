@@ -104,7 +104,7 @@ describe('states and refusals', () => {
     await waitVerdict(r.page, 'VERIFIED');
     await r.page.waitForSelector('.photo-missing', { timeout: 15000 });
     assert.match((await r.page.textContent('.photo-missing')) ?? '', /could not be shown/);
-    await r.page.waitForSelector('#same-list:has-text("no photo from the code")');
+    await r.page.waitForSelector('#verdict-next:has-text("another document with a photo")');
     assert.equal(await r.page.locator('#photo').count(), 0);
     await r.context.close();
   });
@@ -421,7 +421,7 @@ describe('late work never replaces a newer card', () => {
     await drop(r.page, fx.emptyPng);
     await r.page.waitForSelector('.photo-missing');
     assert.match(await text(r.page), /Robin Example/);
-    assert.doesNotMatch(await text(r.page), /compare the photo/);
+    assert.doesNotMatch(await text(r.page), /Compare the photo/);
     // with another card on the page by then: that card is left alone
     await slowNextPicture(r.page, 1000);
     await drop(r.page, fx.emptyPng);
@@ -430,8 +430,7 @@ describe('late work never replaces a newer card', () => {
     await photoLevels(r.page);
     await r.page.waitForTimeout(1500);
     assert.match(await text(r.page), /Sam Sample/);
-    assert.match(await text(r.page), /compare the photo/);
-    assert.match(await text(r.page), /The face in the photo matches/);
+    assert.match(await text(r.page), /Compare the photo/);
     await r.context.close();
   });
 

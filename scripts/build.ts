@@ -90,7 +90,7 @@ async function main(): Promise<void> {
   const inputs = Object.keys(result.metafile.inputs);
   const notices = packageNotices(inputs);
   const parts = [
-    'SD-JWT card verifier includes the following third-party software.',
+    'Cardcheck includes the following third-party software.',
     '',
     ...notices.flatMap((n) => [`==== ${n.name} ${n.version} (${n.license})`, '', n.text, '']),
     ...EMBEDDED.flatMap((e) => [`==== ${e.name} (${e.license})`, '', readFileSync(join(root, 'licenses', e.file), 'utf8').trim(), '']),

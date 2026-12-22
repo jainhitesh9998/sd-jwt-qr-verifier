@@ -171,7 +171,7 @@ describe('accepted cards', () => {
     assert.equal(r.verdict, 'VERIFIED', r.reason?.code);
     assert.equal(r.keyBinding, true);
     assert.ok(r.notes.some((n) => n.includes('does not check it')));
-    assert.ok(r.notes.some((n) => n.includes('Revocation is not checked')));
+    assert.ok(r.notes.some((n) => n.includes('cannot tell whether the issuer has cancelled')));
     assert.ok(!r.checks.some((c) => /key binding/i.test(c.text) && c.ok));
   });
 

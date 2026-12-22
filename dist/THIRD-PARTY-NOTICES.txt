@@ -1,4 +1,4 @@
-SD-JWT card verifier includes the following third-party software.
+Cardcheck includes the following third-party software.
 
 ==== @cornerstonejs/codec-openjpeg 1.3.6 (MIT)
 

@@ -13,7 +13,7 @@ if (typeof document === 'undefined') {
     document.body.replaceChildren(
       h(
         'main',
-        { class: 'wrap', id: 'framed' },
+        { class: 'narrow', id: 'framed' },
         h('h1', {}, 'Open this page on its own'),
         h('p', { class: 'lead' }, 'The card verifier does not work inside another page.'),
         h('p', {}, h('a', { attrs: { href: location.href, target: '_blank', rel: 'noopener' } }, 'Open the card verifier')),

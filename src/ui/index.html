@@ -6,49 +6,47 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="Checks the code on an ID card on this device, offline.">
-<title>SD-JWT card verifier</title>
-<link rel="icon" href="data:,">
+<meta name="description" content="Scan the QR code on an ID card to check that the card is genuine.">
+<meta name="theme-color" content="#f6f7f3">
+<title>Cardcheck: is this ID card real?</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='9' fill='%230c0f0a'/%3E%3Cpath d='M9 16.500l5 5 9.500-11' fill='none' stroke='%23c4f82a' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <style>{{STYLE}}</style>
 </head>
 <body>
 <header class="bar">
-  <div class="wrap bar-in">
-    <span class="brand"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg>SD-JWT card verifier</span>
-    <span class="offline">Works offline · nothing is sent</span>
+  <div class="bar-in">
+    <span class="brand"><svg class="logo" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="9"/><path d="M9 16.500l5 5 9.500-11"/></svg>cardcheck</span>
   </div>
 </header>
 
 <main id="main" class="wrap">
-  <div id="key-chip" class="chip" hidden>
-    <span class="chip-label"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 14a5 5 0 1 0-4.3-2.4L3 18.8V21h3v-2h2v-2h2l1.9-1.9a5 5 0 0 0 2.6.9z"/></svg><span class="chip-text"><span id="key-chip-label">Issuer key loaded</span><span id="key-chip-file" class="chip-file"></span></span></span>
-    <span class="chip-actions">
-      <button type="button" id="key-change" class="link">Change</button>
-      <button type="button" id="key-remove" class="link">Remove</button>
-    </span>
-  </div>
-
-  <section id="view-start" class="view" aria-labelledby="start-title">
-    <h1 id="start-title">Check an ID card</h1>
-    <p class="lead">Scan the code on the card to see whether the card is genuine and who it belongs to. Everything happens on this device.</p>
-    <button type="button" id="btn-scan" class="btn primary big"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Scan the card</button>
-    <div class="actions secondary-actions">
-      <button type="button" id="btn-photo" class="btn secondary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v14H4z"/><path d="M4 16l5-5 4 4 2-2 5 5"/></svg>Choose a photo</button>
-      <button type="button" id="btn-paste" class="btn secondary"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 6h14"/><path d="M5 10h14"/><path d="M5 14h10"/><path d="M5 18h7"/></svg>Paste text</button>
-    </div>
-    <p class="hint">You can also drop a photo of the card anywhere on this page, or paste a picture with <kbd id="paste-shortcut">Ctrl+V</kbd>.</p>
-    <form id="paste-form" class="panel" hidden>
-      <label for="paste-text">Paste the text from the card’s code</label>
-      <textarea id="paste-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
-      <div class="actions">
-        <button type="submit" class="btn primary">Check</button>
-        <button type="button" id="paste-cancel" class="btn secondary">Cancel</button>
+  <section id="view-start" class="view hero" aria-labelledby="start-title">
+    <div class="hero-text">
+      <h1 id="start-title">Is this ID card <span class="mark">real?</span></h1>
+      <p class="lead">Scan the QR code and know in seconds. Then match the photo with the person in front of you.</p>
+      <div class="hero-actions">
+        <button type="button" id="btn-scan" class="btn primary big"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 17a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/></svg>Scan card</button>
+        <button type="button" id="btn-photo" class="btn secondary big"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 5h16v14H4z"/><path d="M4 16l5-5 4 4 2-2 5 5"/></svg>Upload photo</button>
       </div>
-    </form>
+      <p class="hero-more"><span class="drop-hint">Drag a photo onto this page, or </span><button type="button" id="btn-paste" class="link">enter the code as text</button></p>
+      <form id="paste-form" hidden>
+        <label for="paste-text">Text from the card’s QR code</label>
+        <textarea id="paste-text" rows="5" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+        <div class="actions">
+          <button type="submit" class="btn primary">Check card</button>
+          <button type="button" id="paste-cancel" class="btn secondary">Cancel</button>
+        </div>
+      </form>
+    </div>
+    <div class="stage" aria-hidden="true">
+      <svg class="art" viewBox="0 0 300 190" focusable="false"><rect class="art-card" width="300" height="190" rx="18"/><rect class="art-chip" x="22" y="22" width="64" height="9" rx="4.500"/><rect class="art-soft" x="22" y="56" width="74" height="96" rx="10"/><circle class="art-person" cx="59" cy="92" r="16"/><path class="art-person" d="M31 152c0-19 12-32 28-32s28 13 28 32z"/><path class="art-line" d="M116 66h56M116 86h40M116 106h52M116 126h34"/><g class="art-qr"><path fill-rule="evenodd" d="M196.0 92.0h18.4v18.4h-18.4zM199.4 95.4v11.6h11.6v-11.6zM202.2 98.2h6.0v6.0h-6.0z"/><path fill-rule="evenodd" d="M246.6 92.0h18.4v18.4h-18.4zM250.0 95.4v11.6h11.6v-11.6zM252.8 98.2h6.0v6.0h-6.0z"/><path fill-rule="evenodd" d="M196.0 142.6h18.4v18.4h-18.4zM199.4 146.0v11.6h11.6v-11.6zM202.2 148.8h6.0v6.0h-6.0z"/><path d="M219.0 92.0h4.6v4.6h-4.6zM223.6 92.0h4.6v4.6h-4.6zM232.8 92.0h4.6v4.6h-4.6zM219.0 96.6h4.6v4.6h-4.6zM223.6 96.6h4.6v4.6h-4.6zM232.8 96.6h4.6v4.6h-4.6zM237.4 96.6h4.6v4.6h-4.6zM219.0 101.2h4.6v4.6h-4.6zM223.6 101.2h4.6v4.6h-4.6zM228.2 101.2h4.6v4.6h-4.6zM237.4 101.2h4.6v4.6h-4.6zM219.0 105.8h4.6v4.6h-4.6zM237.4 105.8h4.6v4.6h-4.6zM223.6 110.4h4.6v4.6h-4.6zM232.8 110.4h4.6v4.6h-4.6zM237.4 110.4h4.6v4.6h-4.6zM196.0 115.0h4.6v4.6h-4.6zM200.6 115.0h4.6v4.6h-4.6zM209.8 115.0h4.6v4.6h-4.6zM223.6 115.0h4.6v4.6h-4.6zM232.8 115.0h4.6v4.6h-4.6zM237.4 115.0h4.6v4.6h-4.6zM242.0 115.0h4.6v4.6h-4.6zM251.2 115.0h4.6v4.6h-4.6zM255.8 115.0h4.6v4.6h-4.6zM196.0 119.6h4.6v4.6h-4.6zM200.6 119.6h4.6v4.6h-4.6zM214.4 119.6h4.6v4.6h-4.6zM237.4 119.6h4.6v4.6h-4.6zM246.6 119.6h4.6v4.6h-4.6zM251.2 119.6h4.6v4.6h-4.6zM260.4 119.6h4.6v4.6h-4.6zM196.0 124.2h4.6v4.6h-4.6zM200.6 124.2h4.6v4.6h-4.6zM223.6 124.2h4.6v4.6h-4.6zM242.0 124.2h4.6v4.6h-4.6zM255.8 124.2h4.6v4.6h-4.6zM196.0 128.8h4.6v4.6h-4.6zM219.0 128.8h4.6v4.6h-4.6zM223.6 128.8h4.6v4.6h-4.6zM232.8 128.8h4.6v4.6h-4.6zM237.4 128.8h4.6v4.6h-4.6zM242.0 128.8h4.6v4.6h-4.6zM246.6 128.8h4.6v4.6h-4.6zM251.2 128.8h4.6v4.6h-4.6zM260.4 128.8h4.6v4.6h-4.6zM196.0 133.4h4.6v4.6h-4.6zM200.6 133.4h4.6v4.6h-4.6zM209.8 133.4h4.6v4.6h-4.6zM214.4 133.4h4.6v4.6h-4.6zM237.4 133.4h4.6v4.6h-4.6zM242.0 133.4h4.6v4.6h-4.6zM246.6 133.4h4.6v4.6h-4.6zM260.4 133.4h4.6v4.6h-4.6zM219.0 138.0h4.6v4.6h-4.6zM223.6 138.0h4.6v4.6h-4.6zM228.2 138.0h4.6v4.6h-4.6zM232.8 138.0h4.6v4.6h-4.6zM242.0 138.0h4.6v4.6h-4.6zM246.6 138.0h4.6v4.6h-4.6zM251.2 138.0h4.6v4.6h-4.6zM255.8 138.0h4.6v4.6h-4.6zM242.0 142.6h4.6v4.6h-4.6zM219.0 147.2h4.6v4.6h-4.6zM223.6 147.2h4.6v4.6h-4.6zM228.2 147.2h4.6v4.6h-4.6zM237.4 147.2h4.6v4.6h-4.6zM242.0 147.2h4.6v4.6h-4.6zM246.6 147.2h4.6v4.6h-4.6zM251.2 147.2h4.6v4.6h-4.6zM255.8 147.2h4.6v4.6h-4.6zM260.4 147.2h4.6v4.6h-4.6zM219.0 151.8h4.6v4.6h-4.6zM223.6 151.8h4.6v4.6h-4.6zM228.2 151.8h4.6v4.6h-4.6zM232.8 151.8h4.6v4.6h-4.6zM237.4 151.8h4.6v4.6h-4.6zM251.2 151.8h4.6v4.6h-4.6zM255.8 151.8h4.6v4.6h-4.6zM260.4 151.8h4.6v4.6h-4.6zM219.0 156.4h4.6v4.6h-4.6zM223.6 156.4h4.6v4.6h-4.6zM237.4 156.4h4.6v4.6h-4.6zM242.0 156.4h4.6v4.6h-4.6zM246.6 156.4h4.6v4.6h-4.6zM251.2 156.4h4.6v4.6h-4.6zM255.8 156.4h4.6v4.6h-4.6zM260.4 156.4h4.6v4.6h-4.6z"/></g></svg>
+      <span class="beam"></span>
+      <span class="stamp">Scanning</span>
+    </div>
   </section>
 
-  <section id="view-camera" class="view" hidden aria-labelledby="camera-title">
-    <h1 id="camera-title" tabindex="-1">Scan the card</h1>
+  <section id="view-camera" class="view narrow" hidden aria-labelledby="camera-title">
+    <h1 id="camera-title" tabindex="-1">Scan the QR code</h1>
     <div class="camera">
       <video id="video" playsinline muted></video>
       <div class="guide" aria-hidden="true"></div>
@@ -65,29 +63,42 @@
     </div>
   </section>
 
-  <section id="view-busy" class="view" hidden>
+  <section id="view-busy" class="view narrow" hidden>
+    <div class="surface busy-box">
     <div class="busy" role="status"><span class="spinner" aria-hidden="true"></span><span id="busy-text">Reading the code…</span></div>
     <div class="actions"><button type="button" id="busy-cancel" class="btn secondary">Cancel</button></div>
+    </div>
   </section>
 
-  <section id="view-message" class="view" hidden>
-    <div id="message-box" class="message"></div>
+  <section id="view-message" class="view narrow" hidden>
+    <div id="message-box" class="surface message"></div>
   </section>
 
   <section id="view-result" class="view" hidden>
     <div id="result-root"></div>
   </section>
+
+  <div id="key-chip" class="chip" hidden>
+    <span class="chip-label"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14.5 14a5 5 0 1 0-4.3-2.4L3 18.8V21h3v-2h2v-2h2l1.9-1.9a5 5 0 0 0 2.6.9z"/></svg><span class="chip-text"><span id="key-chip-label">Issuer key loaded</span><span id="key-chip-file" class="chip-file"></span></span></span>
+    <span class="chip-actions">
+      <button type="button" id="key-change" class="link">Change</button>
+      <button type="button" id="key-remove" class="link">Remove</button>
+    </span>
+  </div>
 </main>
 
-<footer class="wrap foot">
-  <details class="disclosure">
-    <summary>About this page</summary>
-    <div class="disclosure-body">
-      <p>This page reads the code on an ID card and checks its digital signature (an SD-JWT VC) on this device. It makes no network requests and stores nothing. “Verified” means the card was signed with the key you supplied and has not been changed since. It does not check whether the issuer has cancelled the card, and it does not compare faces: you do that.</p>
-      <p>Version {{VERSION}}. Free software under the MIT licence.</p>
-      <details class="disclosure">
-        <summary>Third-party licences</summary>
-        <pre class="raw notices">{{NOTICES}}</pre>
+<footer class="foot">
+  <details class="quiet">
+    <summary>About</summary>
+    <div class="quiet-body">
+      <p>Cardcheck checks the digital signature in the QR code on an ID card. “Verified” means the card was signed with the issuer’s key you added and has not been changed since. It cannot tell whether the issuer has cancelled the card, and it does not compare faces for you.</p>
+      <p>The cards you check stay in your browser. They are never uploaded or saved.</p>
+      <details class="quiet">
+        <summary>Licences</summary>
+        <div class="quiet-body">
+          <p>Version {{VERSION}}, under the MIT licence. It includes this third-party software:</p>
+          <pre class="raw notices">{{NOTICES}}</pre>
+        </div>
       </details>
     </div>
   </details>

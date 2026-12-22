@@ -108,7 +108,7 @@ function checkHeader(parsed: ParsedSdJwt, ctx: Ctx): { alg: string; info: AlgInf
     if (typeof h.kid !== 'string' || h.kid.length === 0 || h.kid.length > 1024) throw new VerifyError('HEADER_INVALID', 'kid must be a non-empty string');
     kid = h.kid;
   }
-  if (hasOwn(h, 'jku') || hasOwn(h, 'x5u')) ctx.notes.push('The card points to a key on the internet. It was not fetched: this page never goes online.');
+  if (hasOwn(h, 'jku') || hasOwn(h, 'x5u')) ctx.notes.push('The card points to a key on the internet. It was not used: only keys you add are.');
   if (hasOwn(h, 'jwk')) ctx.notes.push('The card carries a key of its own. That key is not trusted by itself and was not used.');
   return { alg, info, kid };
 }
@@ -402,7 +402,7 @@ export async function verifyCard(input: string, store: KeyStore, opts: VerifyOpt
     }
     if (parsed.kbJwt !== null) ctx.notes.push('The card includes a holder proof (key binding). This page does not check it.');
     else if (hasOwn(processed.claims, 'cnf')) ctx.notes.push('The card is tied to a holder key. This page does not ask the holder to prove it.');
-    if (hasOwn(processed.claims, 'status')) ctx.notes.push('Revocation is not checked: this page works offline and cannot ask the issuer whether the card was cancelled.');
+    if (hasOwn(processed.claims, 'status')) ctx.notes.push('This check cannot tell whether the issuer has cancelled the card since. Ask the issuer if you need to be sure.');
 
     if (signer.trust === 'none') {
       result.verdict = 'SIGNER_NOT_TRUSTED';

@@ -1,4 +1,4 @@
-# SD-JWT card verifier
+# Cardcheck
 
 A single web page that checks an ID card whose QR code holds an SD-JWT VC
 (selective-disclosure JSON Web Token credential). It reads the code with the
@@ -11,7 +11,7 @@ nothing after it is closed, and also works when saved and opened from disk.
 
 ## Using it
 
-1. **Scan the card.** Point the camera at the large code on the card, or choose
+1. **Scan card.** Point the camera at the large code on the card, or choose
    a photo of the card (the whole card is fine; it can be tilted), or paste the
    code's text. You can also drop files anywhere on the page or paste with
    Ctrl+V / Cmd+V.
@@ -41,7 +41,7 @@ card: they mean the page could not get a card out of the picture.
 
 - **It does not prove the person in front of you is the holder.** Compare the
   photo and details with the person and the printed card yourself.
-- **It does not check revocation.** The page is offline, so a card that was
+- **It does not check revocation.** The page never contacts the issuer, so a card that was
   later cancelled can still verify. A card that carries a status reference gets
   a note saying so.
 - **It is only as trustworthy as the key you supplied.** If the key did not come
