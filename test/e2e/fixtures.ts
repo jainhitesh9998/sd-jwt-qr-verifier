@@ -29,6 +29,7 @@ export interface Fixtures {
   /** a card that carries its signer's certificate, that certificate, and another issuer's CA */
   certCard: string;
   certCardSigner: string;
+  certCardCa: string;
   unrelatedCa: string;
   /** a card, its signer certificate, and that signer's issuer certificate, which is not a CA */
   badIssuerCard: string;
@@ -88,6 +89,7 @@ export async function makeFixtures(): Promise<Fixtures> {
     emptyPng,
     certCard,
     certCardSigner: certPem(pki.signer),
+    certCardCa: certPem(pki.ca),
     unrelatedCa: certPem(unrelated.ca),
     key,
     jwks,

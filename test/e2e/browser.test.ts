@@ -207,6 +207,18 @@ describe('the key step (item 4)', () => {
     await r.context.close();
   });
 
+  test('“Signed by” names what confirmed the card: the CA when a CA did, else the key file', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await dropFiles(r.page, [{ name: 'card.txt', type: 'text/plain', base64: Buffer.from(fx.certCard).toString('base64') }]);
+    await waitVerdict(r.page, 'SIGNER_NOT_TRUSTED');
+    await chooseKeys(r.page, [{ name: 'signer.pem', text: fx.certCardSigner }]);
+    await waitVerdict(r.page, 'VERIFIED');
+    assert.match((await r.page.textContent('.signer')) ?? '', /Confirmed with signer\.pem, which must come from the issuer/);
+    await chooseKeys(r.page, [{ name: 'ca.pem', text: fx.certCardCa }]);
+    await r.page.waitForFunction(() => /Confirmed with the CA certificate you added/.test(document.querySelector('.signer')?.textContent ?? ''));
+    await r.context.close();
+  });
+
   test('a card from another issuer, with a key already loaded: a warning, not a friendly "key needed"', { timeout: 60000 }, async () => {
     const r = await openPage(browser, server.url);
     await chooseKeys(r.page, [{ name: 'other-issuer.json', text: fx.otherJwks }]);

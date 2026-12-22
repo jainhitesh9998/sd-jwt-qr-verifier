@@ -634,7 +634,7 @@ export function startApp(selfSource: string | null): void {
       code === 'KEY_NEEDED' ? null : h('h2', {}, 'Add the issuer’s key'),
       why ? h('p', {}, why) : null,
       err,
-      h('p', { class: 'key-source' }, 'Get it from the issuer, for example their official website. Never use a key given to you by the person showing the card.'),
+      h('p', { class: 'key-source' }, 'Get it from the issuer, for example their official website. ', h('strong', {}, 'Never use a key given to you by the person showing the card.')),
       h(
         'button',
         { class: 'btn primary big', id: 'key-choose', attrs: { type: 'button' }, on: { click: () => openKeyPicker(false) } },
@@ -672,7 +672,8 @@ export function startApp(selfSource: string | null): void {
   /** Who signed the card, in one line. How that was established is in the technical details. */
   function signedBy(r: VerifyResult): HTMLElement {
     const s = r.signer!;
-    const source = s.key ? `Confirmed with ${s.key.source}` : 'Confirmed with the CA certificate you added';
+    const what = s.trust === 'supplied-ca' || !s.key ? 'the CA certificate you added' : s.key.source;
+    const source = `Confirmed with ${what}, which must come from the issuer.`;
     return h('section', { class: 'signer' }, h('h2', {}, 'Signed by'), h('p', { class: 'signer-name' }, s.certificate ? s.name : 'The issuer whose key you added'), h('p', { class: 'muted small' }, source));
   }
 
