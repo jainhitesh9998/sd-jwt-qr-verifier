@@ -6,7 +6,7 @@ import { emptyStore, mergeStores, parseKeyInput, type KeyStore } from '../../src
 import { verifyCard, type VerifyResult } from '../../src/core/verify.ts';
 import type { ReasonCode } from '../../src/core/reasons.ts';
 import { certB64, certPem, makeCert, makePki } from '../helpers/certs.ts';
-import type { X509Certificate } from '@peculiar/x509';
+import { KeyUsageFlags, type X509Certificate } from '@peculiar/x509';
 import { b64json, defaultPlain, issue, jwksOf, makeDisclosure, makeKey, salt, signBytes, signRaw, type TestKey } from '../helpers/issuer.ts';
 
 const now = () => Math.floor(Date.now() / 1000);
@@ -203,6 +203,18 @@ describe('accepted cards', () => {
       const jwks = jwksOf({ jwk: pki.signerKey.publicJwk, kid: pki.signerKey.thumbprint, extra: { x5c: [certB64(pki.signer), certB64(pki.ca)] } });
       const { token } = await issue({ key: pki.signerKey });
       checkSetAside(await verifyCard(token, mergeStores(await unrelatedCa(), await parseKeyInput(jwks, 'jwks.json'))), 'key-file');
+    });
+
+    test('two self-signed signer certificates with the same name (a renewed key) do not get in each other’s way', async () => {
+      const [k1, k2] = [await makeKey(), await makeKey()];
+      const [c1, c2] = [await makeCert({ subject: 'CN=Example Signer', key: k1 }), await makeCert({ subject: 'CN=Example Signer', key: k2 })];
+      const store = mergeStores(await parseKeyInput(certPem(c1), 'old.pem'), await parseKeyInput(certPem(c2), 'new.pem'));
+      for (const [k, c] of [[k1, c1], [k2, c2]] as const) {
+        for (const header of [undefined, x5cHeader(c)]) {
+          const { token } = await issue({ key: k, header });
+          assert.equal((await verifyCard(token, store)).verdict, 'VERIFIED');
+        }
+      }
     });
 
     test('the right CA next to it is still the one used', async () => {
@@ -450,6 +462,15 @@ describe('refusals', () => {
     expectRefused(await verifyCard(token, store), 'CHAIN_BROKEN');
     // an unrelated CA next to it does not change that
     expectRefused(await verifyCard(token, mergeStores(store, await unrelatedCa())), 'CHAIN_BROKEN');
+  });
+
+  test('an issuer certificate that is not marked as a CA is refused even when the signer’s certificate was added', async () => {
+    const pki = await makePki('ES256', { ca: { ca: false, keyUsage: KeyUsageFlags.keyCertSign } });
+    const store = mergeStores(await parseKeyInput(certPem(pki.signer), 's.pem'), await parseKeyInput(certPem(pki.ca), 'ca.pem'));
+    for (const header of [undefined, x5cHeader(pki.signer)]) {
+      const { token } = await issue({ key: pki.signerKey, header });
+      expectRefused(await verifyCard(token, store), 'CHAIN_CA_INVALID');
+    }
   });
 
   test('the issuer’s own CA, expired, is refused even when the signer’s certificate was added', async () => {

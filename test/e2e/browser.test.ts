@@ -307,6 +307,51 @@ describe('late work never replaces a newer card', () => {
     await r.context.close();
   });
 
+  test('a key replaced while a card is being checked: the result is always the new key’s', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await r.page.waitForSelector('#key-chip:not([hidden])');
+    // hold the first two signature checks, and the import of the replacement key
+    await r.page.evaluate(() => {
+      const w = window as unknown as { checks: number; release: Record<string, () => void>; holdImport: boolean };
+      Object.assign(w, { checks: 0, release: {}, holdImport: false });
+      const s = crypto.subtle as unknown as Record<string, (...a: unknown[]) => Promise<unknown>>;
+      const verify = s.verify.bind(s);
+      const importKey = s.importKey.bind(s);
+      s.verify = async (...a) => {
+        const n = ++w.checks;
+        if (n <= 2) await new Promise<void>((done) => (w.release[`check${n}`] = done));
+        return verify(...a);
+      };
+      s.importKey = async (...a) => {
+        if (w.holdImport && !w.release.import) await new Promise<void>((done) => (w.release.import = done));
+        return importKey(...a);
+      };
+    });
+    type Held = { checks: number; release: Record<string, (() => void) | undefined>; holdImport: boolean };
+    const release = async (name: string): Promise<void> => {
+      await r.page.evaluate((n) => (window as unknown as Held).release[n]?.(), name);
+    };
+    await dropFiles(r.page, [{ name: 'card.txt', type: 'text/plain', base64: Buffer.from(fx.card2).toString('base64') }]);
+    await r.page.waitForFunction(() => (window as unknown as Held).checks === 1);
+    await r.page.evaluate(() => {
+      (window as unknown as Held).holdImport = true;
+      document.getElementById('key-change')!.click();
+    });
+    await chooseKeys(r.page, [{ name: 'other-issuer.json', text: fx.otherJwks }]);
+    await r.page.waitForFunction(() => !!(window as unknown as Held).release.import);
+    await release('check1');
+    await r.page.waitForTimeout(200);
+    await release('import');
+    await r.page.waitForTimeout(200);
+    await release('check2');
+    await r.page.waitForFunction(() => document.getElementById('verdict-title')?.textContent === 'Issuer not confirmed');
+    await r.page.waitForTimeout(400);
+    assert.equal(await r.page.textContent('#verdict-title'), 'Issuer not confirmed');
+    assert.match((await r.page.textContent('#key-chip')) ?? '', /other-issuer/);
+    await r.context.close();
+  });
+
   test('reading can be cancelled, and its result does not come back', { timeout: 60000 }, async () => {
     const r = await openPage(browser, server.url);
     await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);

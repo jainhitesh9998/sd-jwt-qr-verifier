@@ -196,9 +196,14 @@ async function tryCaKeys(parsed: ParsedSdJwt, alg: string, info: AlgInfo, cas: C
  * certificate of an unrelated issuer (left over from an earlier card, say) must not make a
  * genuine card fail: it is set aside with a note, and null is returned. A CA certificate that
  * carries the name of this signer's issuer is never set aside: if the path does not hold
- * together, the card is refused.
+ * together, the card is refused. That includes a certificate added as the issuer's that is not
+ * marked as a CA, which is why the other added certificates are looked at too.
  */
-async function chainToAddedCa(leaf: CertInfo, intermediates: CertInfo[], cas: CertInfo[], confirmed: boolean, ctx: Ctx): Promise<ChainResult | null> {
+async function chainToAddedCa(leaf: CertInfo, intermediates: CertInfo[], store: KeyStore, confirmed: boolean, ctx: Ctx): Promise<ChainResult | null> {
+  // a self-issued signer names itself, so another certificate of that name is just another signer
+  const selfIssued = namesMatch(leaf, leaf);
+  const notMarkedCa = confirmed && !selfIssued ? store.keys.flatMap((k) => (k.cert && namesMatch(leaf, k.cert) ? [k.cert] : [])) : [];
+  const cas = [...store.cas, ...notMarkedCa];
   if (cas.length === 0) return null;
   try {
     return await buildChain(leaf, intermediates, cas, ctx.now);
@@ -230,7 +235,7 @@ async function withHeaderCertificate(
 
   const pinned = store.keys.find((k) => k.thumbprint === leaf.thumbprint);
   const intermediates = [...chain.slice(1), ...(pinned?.chain ?? [])];
-  const r = await chainToAddedCa(leaf, intermediates, store.cas, pinned !== undefined, ctx);
+  const r = await chainToAddedCa(leaf, intermediates, store, pinned !== undefined, ctx);
   if (r) {
     pass(ctx, `The signer certificate chains to the CA certificate you added (“${shortName(r.anchor.subject)}”)`);
     return {
@@ -328,7 +333,7 @@ async function withSuppliedKeys(
   const cert = signer.cert;
   checkSignerCertificate(cert, ctx.now);
   pass(ctx, `The signer certificate is valid now (until ${formatDay(cert.notAfter)}), is not a CA and may sign`);
-  const byCa = await chainToAddedCa(cert, signer.chain, store.cas, true, ctx);
+  const byCa = await chainToAddedCa(cert, signer.chain, store, true, ctx);
   if (byCa) {
     pass(ctx, `The signer certificate chains to the CA certificate you added (“${shortName(byCa.anchor.subject)}”)`);
     return {

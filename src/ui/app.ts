@@ -520,13 +520,13 @@ export function startApp(selfSource: string | null): void {
     if (!state.pending) return;
     const n = latest;
     const { token } = state.pending;
-    let op: number;
+    let store: KeyStore;
     let r: VerifyResult;
     do {
-      op = keyOp;
-      r = await verifyCard(token, state.store); // again if the keys changed meanwhile
+      store = state.store; // every change of the keys puts a new store here
+      r = await verifyCard(token, store);
       if (!isCurrent(n)) return;
-    } while (op !== keyOp);
+    } while (store !== state.store); // the keys changed meanwhile: check again
     showResult(r);
   }
 
