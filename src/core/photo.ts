@@ -62,31 +62,24 @@ function bestString(obj: JsonObject): string | undefined {
   return longest && (obj[longest] as string).length > 64 ? longest : undefined;
 }
 
-/** Finds the photo claim: a top-level string, or a string one level down. */
+/** Finds the photo claim: a top-level string, or a string one level down; the best name wins. */
 export function findPhotoClaim(claims: JsonObject): PhotoClaim | undefined {
-  const top = Object.keys(claims)
-    .map((k) => ({ k, r: nameRank(k) }))
-    .filter((x) => x.r >= 0)
-    .sort((a, b) => a.r - b.r);
-  for (const { k } of top) {
-    const v = claims[k];
-    if (typeof v === 'string' && v.length > 0) return { claim: k, value: v };
-  }
-  for (const { k } of top) {
-    const v = claims[k];
-    if (isJsonObject(v)) {
-      const m = bestString(v);
-      if (m) return { claim: k, member: m, value: v[m] as string };
-    }
-  }
+  const found: { rank: number; photo: PhotoClaim }[] = [];
+  const add = (name: string, nested: boolean, photo: PhotoClaim): void => {
+    // an exact name ("portrait") beats a longer one ("photo_source"), wherever it is
+    const r = nameRank(name);
+    if (r >= 0 && photo.value.length > 0) found.push({ rank: r + (nested ? 5 : 0), photo });
+  };
   for (const k of Object.keys(claims)) {
     const v = claims[k];
+    if (typeof v === 'string') add(k, false, { claim: k, value: v });
     if (!isJsonObject(v)) continue;
-    for (const m of Object.keys(v)) {
-      if (nameRank(m) >= 0 && typeof v[m] === 'string' && (v[m] as string).length > 0) return { claim: k, member: m, value: v[m] as string };
-    }
+    const m = bestString(v);
+    if (m) add(k, false, { claim: k, member: m, value: v[m] as string });
+    for (const n of Object.keys(v)) if (typeof v[n] === 'string') add(n, true, { claim: k, member: n, value: v[n] as string });
   }
-  return undefined;
+  found.sort((a, b) => a.rank - b.rank);
+  return found[0]?.photo;
 }
 
 /** Decodes a data: URI or base64/base64url text. Never follows a URL. */

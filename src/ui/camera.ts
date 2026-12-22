@@ -37,6 +37,7 @@ export class CameraScanner {
   private stream: MediaStream | null = null;
   private track: MediaStreamTrack | null = null;
   private running = false;
+  private stopped = false;
   private devices: MediaDeviceInfo[] = [];
   private deviceIndex = -1;
   private torchOn = false;
@@ -66,9 +67,12 @@ export class CameraScanner {
       ? { deviceId: { exact: deviceId }, width: { ideal: 2560 }, height: { ideal: 1440 } }
       : { facingMode: { ideal: 'environment' }, width: { ideal: 2560 }, height: { ideal: 1440 } };
     let stream: MediaStream;
+    // The permission question can be answered after the person has cancelled: then the camera
+    // must be switched off at once, and nothing else may happen.
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: false, video });
     } catch (e) {
+      if (this.stopped) return;
       const name = (e as DOMException).name;
       if (name === 'NotAllowedError' || name === 'SecurityError') {
         throw new CameraError('denied', 'Camera access is blocked for this page.');
@@ -81,6 +85,11 @@ export class CameraScanner {
       }
       throw new CameraError('failed', 'The camera could not be started.');
     }
+    if (this.stopped) {
+      for (const t of stream.getTracks()) t.stop();
+      return;
+    }
+    this.closeStream();
     this.stream = stream;
     this.track = stream.getVideoTracks()[0] ?? null;
     const v = this.ui.video;
@@ -92,6 +101,7 @@ export class CameraScanner {
     if (caps.focusMode?.includes('continuous')) {
       await this.track?.applyConstraints({ advanced: [{ focusMode: 'continuous' } as MediaTrackConstraintSet] }).catch(() => undefined);
     }
+    if (this.stream !== stream) return;
     this.torchOn = false;
     this.zoomed = false;
     if (this.devices.length === 0) {
@@ -101,6 +111,7 @@ export class CameraScanner {
         this.devices = [];
       }
     }
+    if (this.stream !== stream) return;
     this.ui.onControls({ torch: !!caps.torch, zoom: !!caps.zoom && caps.zoom.max >= 1.5, switchable: this.devices.length > 1 });
   }
 
@@ -108,6 +119,7 @@ export class CameraScanner {
   async start(): Promise<string | null> {
     CameraScanner.check();
     await this.open();
+    if (this.stopped) return null;
     this.running = true;
     this.startedAt = performance.now();
     this.frames = 0;
@@ -123,7 +135,7 @@ export class CameraScanner {
     try {
       while (this.running) {
         const text = await this.scanFrame();
-        if (text) return text;
+        if (text && this.running) return text;
         await new Promise((r) => setTimeout(r, 40));
       }
       return null;
@@ -199,6 +211,7 @@ export class CameraScanner {
   }
 
   stop(): void {
+    this.stopped = true;
     this.running = false;
     if (this.hintTimer) clearInterval(this.hintTimer);
     this.hintTimer = null;

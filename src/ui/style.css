@@ -352,10 +352,6 @@ textarea:focus-visible {
   min-width: 0;
 }
 
-#key-chip-label {
-  white-space: nowrap;
-}
-
 .chip-file {
   font-weight: 400;
   font-size: 0.875rem;

@@ -36,6 +36,13 @@ describe('finding the photo claim', () => {
     const b = findPhotoClaim(claims({ subject: { portrait: 'abc' } }));
     assert.deepEqual([b?.claim, b?.member], ['subject', 'portrait']);
   });
+
+  test('an exact name beats a longer one, nested or not', () => {
+    const a = findPhotoClaim(claims({ photo_source: 'issuer', portrait: { image: 'abc' } }));
+    assert.deepEqual([a?.claim, a?.member], ['portrait', 'image']);
+    const b = findPhotoClaim(claims({ photo_source: 'issuer', holder: { portrait: 'abc' } }));
+    assert.deepEqual([b?.claim, b?.member], ['holder', 'portrait']);
+  });
 });
 
 describe('decoding the photo value', () => {

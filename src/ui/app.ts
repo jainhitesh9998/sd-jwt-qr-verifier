@@ -21,7 +21,6 @@ interface State {
   pending: { token: string; source: Source } | null;
   result: VerifyResult | null;
   keyError: string | null;
-  busyToken: number;
 }
 
 const MAX_IMAGE_FILE = 40 * 1024 * 1024;
@@ -30,7 +29,7 @@ const BUSY_DELAY_MS = 300;
 
 export function startApp(selfSource: string | null): void {
   const decoder = new Decoder(selfSource);
-  const state: State = { store: emptyStore(), keySources: [], pending: null, result: null, keyError: null, busyToken: 0 };
+  const state: State = { store: emptyStore(), keySources: [], pending: null, result: null, keyError: null };
 
   const views: Record<View, HTMLElement> = {
     start: byId('view-start'),
@@ -48,6 +47,24 @@ export function startApp(selfSource: string | null): void {
 
   let keyReplace = false;
   let current: View = 'start';
+
+  // Everything the person does that concerns a card (a picture, text, the camera, going back) gets
+  // a number in the order it happened. Work that finishes late may change the page only while its
+  // number is still the latest, so an older card can never replace a newer card's result.
+  let arrivals = 0;
+  let latest = 0;
+  let keyOp = 0;
+  /** The card work that has started but has no card text yet (0: none). */
+  let reading = 0;
+  /** A key problem from files dropped together with a card, shown once that card is checked. */
+  let carriedKeyError: string | null = null;
+  const arrive = (): number => ++arrivals;
+  const isCurrent = (n: number): boolean => n === latest;
+  function take(n: number): boolean {
+    if (n < latest) return false;
+    latest = n;
+    return true;
+  }
 
   function announce(text: string): void {
     live.textContent = '';
@@ -69,10 +86,9 @@ export function startApp(selfSource: string | null): void {
   }
 
   /** Shows the busy view only if the work takes longer than 300 ms. */
-  async function busy<T>(label: string, work: () => Promise<T>): Promise<T> {
-    const token = ++state.busyToken;
+  async function busy<T>(n: number, label: string, work: () => Promise<T>): Promise<T> {
     const timer = setTimeout(() => {
-      if (state.busyToken === token) {
+      if (isCurrent(n)) {
         byId('busy-text').textContent = label;
         setView('busy');
         announce(label);
@@ -99,11 +115,12 @@ export function startApp(selfSource: string | null): void {
   }
 
   function removeKeys(): void {
+    keyOp++;
     state.store = emptyStore();
     state.keySources = [];
     updateChip();
     announce('Issuer key removed.');
-    if (current === 'result' && state.pending) void verifyPending();
+    if (state.pending) void verifyPending();
   }
 
   // ---- messages (could not read, camera problems, not a card) ----------------------------
@@ -152,6 +169,8 @@ export function startApp(selfSource: string | null): void {
   // ---- start view ----------------------------------------------------------------------
 
   function goStart(): void {
+    take(arrive());
+    reading = 0;
     state.pending = null;
     state.result = null;
     state.keyError = null;
@@ -181,6 +200,12 @@ export function startApp(selfSource: string | null): void {
       cameraProblem(e as CameraError);
       return;
     }
+    const n = arrive();
+    take(n);
+    reading = 0;
+    state.pending = null;
+    state.result = null;
+    stopCamera();
     const hint = byId('camera-hint');
     const torchBtn = byId<HTMLButtonElement>('cam-torch');
     const zoomBtn = byId<HTMLButtonElement>('cam-zoom');
@@ -212,15 +237,16 @@ export function startApp(selfSource: string | null): void {
     try {
       text = await s.start();
     } catch (e) {
+      if (!isCurrent(n)) return;
       if (e instanceof CameraError) cameraProblem(e);
       else couldNotRead('camera');
       return;
     } finally {
       if (scanner === s) scanner = null;
     }
-    if (text !== null) {
+    if (text !== null && isCurrent(n)) {
       announce('Code read.');
-      await checkToken(text, 'camera');
+      await checkToken(text, 'camera', n);
     }
   }
 
@@ -267,13 +293,18 @@ export function startApp(selfSource: string | null): void {
     return createImageBitmap(blob);
   }
 
-  async function handleImage(blob: Blob): Promise<void> {
+  async function handleImage(blob: Blob, n: number): Promise<void> {
+    if (!take(n)) return;
     stopCamera();
+    reading = 0;
+    state.pending = null;
+    state.result = null;
     if (blob.size > MAX_IMAGE_FILE) {
       message('file', 'Picture too large', 'This picture is too large to read. Choose a smaller photo of the code.', [{ label: 'Choose a photo', run: openImagePicker, primary: true, icon: 'image' }, { label: 'Back', run: goStart }]);
       return;
     }
-    const text = await busy('Reading the code…', async () => {
+    reading = n;
+    const text = await busy(n, 'Reading the code…', async () => {
       const head = new Uint8Array(await blob.slice(0, 256 * 1024).arrayBuffer());
       let bitmap: ImageBitmap;
       try {
@@ -283,6 +314,8 @@ export function startApp(selfSource: string | null): void {
       }
       return decoder.scan(bitmap, 'photo', 15000);
     });
+    if (!isCurrent(n)) return;
+    reading = 0;
     if (text === undefined) {
       message('file', 'Could not open the picture', 'This file could not be opened as a picture. Choose a photo (JPEG, PNG or WebP) of the code.', [
         { label: 'Choose a photo', run: openImagePicker, primary: true, icon: 'image' },
@@ -294,7 +327,7 @@ export function startApp(selfSource: string | null): void {
       couldNotRead('photo');
       return;
     }
-    await checkToken(text, 'photo');
+    await checkToken(text, 'photo', n);
   }
 
   async function readFileHead(f: File): Promise<Uint8Array> {
@@ -303,6 +336,7 @@ export function startApp(selfSource: string | null): void {
 
   /** Files dropped, pasted or chosen: sorted by content into keys, pictures and card text. */
   async function handleFiles(files: File[]): Promise<void> {
+    const n = arrive();
     const keys: { name: string; data: Uint8Array }[] = [];
     const images: File[] = [];
     const tokens: string[] = [];
@@ -323,19 +357,23 @@ export function startApp(selfSource: string | null): void {
       else if (kind === 'token') tokens.push(new TextDecoder().decode(data));
       else unknown.push(f.name || 'file');
     }
+    if ((images.length || tokens.length) && !take(n)) return;
     if (keys.length) {
       const ok = await addKeys(keys, false, images.length > 0 || tokens.length > 0);
       if (!ok && !images.length && !tokens.length) return;
     }
     if (images.length) {
-      await handleImage(images[0]);
+      await handleImage(images[0], n);
       return;
     }
     if (tokens.length) {
-      await checkToken(tokens[0], 'text');
+      await checkToken(tokens[0], 'text', n);
       return;
     }
-    if (unknown.length && !keys.length) {
+    if (unknown.length && !keys.length && take(n)) {
+      stopCamera();
+      reading = 0;
+      state.pending = null;
       message('file', 'File not recognised', `“${unknown[0]}” is not a photo of a code, a card code or a key file. Choose a photo of the code on the card.`, [
         { label: 'Choose a photo', run: openImagePicker, primary: true, icon: 'image' },
         { label: 'Back', run: goStart },
@@ -344,16 +382,17 @@ export function startApp(selfSource: string | null): void {
   }
 
   async function handleText(text: string): Promise<void> {
+    const n = arrive();
     const kind = classifyText(text);
     if (kind === 'key') {
       await addKeys([{ name: 'pasted text', data: text }], false, false);
       return;
     }
-    await checkToken(text, 'text');
+    await checkToken(text, 'text', n);
   }
 
   function pasteMode(): void {
-    if (current !== 'start') setView('start');
+    if (current !== 'start') goStart();
     const form = byId('paste-form');
     show(form, true);
     byId<HTMLTextAreaElement>('paste-text').focus();
@@ -367,6 +406,7 @@ export function startApp(selfSource: string | null): void {
    * Returns true when keys were added.
    */
   async function addKeys(entries: { name: string; data: Uint8Array | string }[], replace: boolean, more: boolean): Promise<boolean> {
+    const op = ++keyOp;
     let added = emptyStore();
     const names: string[] = [];
     const errors: string[] = [];
@@ -379,16 +419,25 @@ export function startApp(selfSource: string | null): void {
         else errors.push(`${e.name}: this could not be read as a key.`);
       }
     }
+    if (op !== keyOp) return false;
     const nothing = added.keys.length + added.cas.length === 0;
     if (nothing) {
-      showKeyError(errors.join(' ') || 'No key was found.');
+      const text = errors.join(' ') || 'No key was found.';
+      if (more) carriedKeyError = text;
+      else showKeyError(text);
       return false;
     }
     const candidate = replace ? added : mergeStores(state.store, added);
     const candidateSources = replace ? names : [...state.keySources, ...names];
+    const n = latest;
     const waiting = state.pending && current === 'result' && state.result && state.result.verdict !== 'VERIFIED';
     if (waiting && state.pending && !more) {
       const r = await verifyCard(state.pending.token, candidate);
+      if (op !== keyOp) return false;
+      if (!isCurrent(n)) {
+        // another card arrived meanwhile: keep the key and use it for that card
+        return finishKeys(candidate, candidateSources, errors, false);
+      }
       const keyHelped = r.verdict === 'VERIFIED' || !r.retryWithKey || r.reason?.code === 'KEY_NEEDED_CA_ONLY';
       if (!keyHelped) {
         state.keyError = errors.length ? errors.join(' ') : wrongKeyText(r);
@@ -400,16 +449,22 @@ export function startApp(selfSource: string | null): void {
       state.keySources = candidateSources;
       state.keyError = errors.length ? errors.join(' ') : null;
       updateChip();
-      await showResult(r);
+      showResult(r);
       return true;
     }
-    state.store = candidate;
-    state.keySources = candidateSources;
+    return finishKeys(candidate, candidateSources, errors, more);
+  }
+
+  async function finishKeys(store: KeyStore, sources: string[], errors: string[], more: boolean): Promise<boolean> {
+    state.store = store;
+    state.keySources = sources;
     state.keyError = null;
     updateChip();
-    if (errors.length) showKeyError(errors.join(' '));
+    if (errors.length && more) carriedKeyError = errors.join(' ');
+    else if (errors.length) showKeyError(errors.join(' '));
     else if (!more) {
       if (state.pending) await verifyPending();
+      else if (reading || current === 'camera') announce('Issuer key loaded.');
       else {
         announce('Issuer key loaded. Now scan the card.');
         if (current !== 'start') goStart();
@@ -432,11 +487,15 @@ export function startApp(selfSource: string | null): void {
   }
 
   function showKeyError(text: string): void {
+    stopCamera();
     if (current === 'result' && state.result) {
       state.keyError = text;
       renderResult(state.result, true);
       announce(text);
     } else {
+      take(arrive());
+      reading = 0;
+      state.pending = null;
       message('file', 'Key not used', text, [
         { label: 'Choose another key file', run: () => openKeyPicker(false), primary: true, icon: 'key' },
         { label: 'Back', run: goStart },
@@ -446,21 +505,32 @@ export function startApp(selfSource: string | null): void {
 
   // ---- checking a card -------------------------------------------------------------------
 
-  async function checkToken(text: string, source: Source): Promise<void> {
+  async function checkToken(text: string, source: Source, n: number): Promise<void> {
+    if (!take(n)) return;
     stopCamera();
+    reading = 0;
     state.pending = { token: text, source };
-    state.keyError = null;
-    const r = await busy('Checking the card…', () => verifyCard(text, state.store));
-    await showResult(r);
+    state.result = null;
+    state.keyError = carriedKeyError;
+    carriedKeyError = null;
+    await busy(n, 'Checking the card…', () => verifyPending());
   }
 
   async function verifyPending(): Promise<void> {
     if (!state.pending) return;
-    const r = await verifyCard(state.pending.token, state.store);
-    await showResult(r);
+    const n = latest;
+    const { token } = state.pending;
+    let op: number;
+    let r: VerifyResult;
+    do {
+      op = keyOp;
+      r = await verifyCard(token, state.store); // again if the keys changed meanwhile
+      if (!isCurrent(n)) return;
+    } while (op !== keyOp);
+    showResult(r);
   }
 
-  async function showResult(r: VerifyResult): Promise<void> {
+  function showResult(r: VerifyResult): void {
     state.result = r;
     if (r.reason?.kind === 'not-a-card') {
       message('notcard', 'Not an ID card code', describeReason(r.reason.code).text + ' ' + describeReason(r.reason.code).next, [
@@ -496,7 +566,8 @@ export function startApp(selfSource: string | null): void {
         cls = 'ok';
         ic = 'check';
         title = 'Verified';
-        sub = 'This card is genuine: it was signed with the issuer’s key, and nothing on it has been changed since.';
+        sub = 'The code on this card is genuine: it was signed with the issuer’s key you added, and nothing in it has been changed since.';
+        next = r.claims && photoFromClaims(r.claims as JsonObject)?.image ? 'Now compare the photo below with the printed card and the person.' : null;
         break;
       case 'NOT_VERIFIED':
         cls = 'bad';
@@ -607,6 +678,7 @@ export function startApp(selfSource: string | null): void {
     canvas.height = Math.round(cssWidth * ratio * dpr);
     const figure = h('figure', { class: 'photo' }, canvas, h('figcaption', {}, 'Photo stored in the card’s code'));
     void drawPhoto(canvas, found).catch(() => {
+      if (!figure.isConnected) return; // another card is on the page now
       figure.replaceWith(h('div', { class: 'photo-missing' }, icon('person', 'icon icon-xl'), h('p', {}, 'The photo in the code could not be shown. The card itself checked out.')));
       document.getElementById('same-list')?.replaceWith(sameChecklist(false));
     });
@@ -751,7 +823,10 @@ export function startApp(selfSource: string | null): void {
     const on = await scanner?.toggleZoom();
     byId('cam-zoom').setAttribute('aria-pressed', String(!!on));
   });
-  byId('cam-switch').addEventListener('click', () => void scanner?.switchCamera().catch((err) => cameraProblem(err as CameraError)));
+  byId('cam-switch').addEventListener('click', () => void scanner?.switchCamera().catch((err) => {
+    stopCamera();
+    cameraProblem(err as CameraError);
+  }));
   byId('key-change').addEventListener('click', () => openKeyPicker(true));
   byId('key-remove').addEventListener('click', removeKeys);
 

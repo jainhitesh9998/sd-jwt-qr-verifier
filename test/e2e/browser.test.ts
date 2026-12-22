@@ -5,7 +5,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Browser } from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
 import { cardPhoto, y4mVideo } from '../helpers/qr.ts';
 import { pngGradient } from '../helpers/images.ts';
 import { privatePkcs8Pem } from '../helpers/issuer.ts';
@@ -228,7 +228,140 @@ describe('errors say what happened (item 6)', () => {
   });
 });
 
+describe('late work never replaces a newer card', () => {
+  /** Makes opening the next picture take this long. */
+  const slowNextPicture = (page: Page, ms: number) =>
+    page.evaluate((delay) => {
+      const real = window.createImageBitmap.bind(window) as (...a: unknown[]) => Promise<ImageBitmap>;
+      let first = true;
+      (window as unknown as { createImageBitmap: unknown }).createImageBitmap = async (...a: unknown[]) => {
+        if (first) {
+          first = false;
+          await new Promise((r) => setTimeout(r, delay));
+        }
+        return real(...a);
+      };
+    }, ms);
+  const text = async (page: Page) => (await page.innerText('#result-root')) ?? '';
+
+  test('a slow picture of card A does not replace card B, checked meanwhile', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await slowNextPicture(r.page, 1200);
+    await chooseImage(r.page, 'a.png', fx.cardQr);
+    await r.page.waitForTimeout(500);
+    await dropFiles(r.page, [{ name: 'b.txt', type: 'text/plain', base64: Buffer.from(fx.card2).toString('base64') }]);
+    await waitVerdict(r.page, 'VERIFIED');
+    assert.match(await text(r.page), /Sam Sample/);
+    await r.page.waitForTimeout(1800);
+    assert.match(await text(r.page), /Sam Sample/);
+    assert.doesNotMatch(await text(r.page), /Alex/);
+    assert.ok(await r.page.isVisible('#view-result'));
+    await r.context.close();
+  });
+
+  test('a slow unreadable picture does not replace a newer result with an error', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await slowNextPicture(r.page, 800);
+    await chooseImage(r.page, 'blank.png', pngGradient(300, 300));
+    await r.page.waitForTimeout(400);
+    await dropFiles(r.page, [{ name: 'b.txt', type: 'text/plain', base64: Buffer.from(fx.card2).toString('base64') }]);
+    await waitVerdict(r.page, 'VERIFIED');
+    await r.page.waitForTimeout(2500);
+    assert.ok(await r.page.isVisible('#view-result'));
+    assert.match(await text(r.page), /Sam Sample/);
+    await r.context.close();
+  });
+
+  test('a key added while a picture is being read is used for that picture', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await slowNextPicture(r.page, 900);
+    await chooseImage(r.page, 'a.png', fx.cardQr);
+    await r.page.waitForTimeout(400);
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await waitVerdict(r.page, 'VERIFIED');
+    assert.match(await text(r.page), /Alex Example/);
+    await r.context.close();
+  });
+
+  test('a key removed while a picture is being read is not used, and the previous card does not come back', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await dropFiles(r.page, [{ name: 'b.txt', type: 'text/plain', base64: Buffer.from(fx.card2).toString('base64') }]);
+    await waitVerdict(r.page, 'VERIFIED');
+    await slowNextPicture(r.page, 1200);
+    await chooseImage(r.page, 'a.png', fx.cardQr);
+    await r.page.waitForSelector('#view-busy:not([hidden])');
+    await r.page.click('#key-remove');
+    await waitVerdict(r.page, 'KEY_NEEDED');
+    await r.page.waitForTimeout(500);
+    assert.equal(await r.page.getAttribute('#verdict', 'data-verdict'), 'KEY_NEEDED');
+    assert.equal(await r.page.$('#photo'), null);
+    await r.context.close();
+  });
+
+  test('a bad key file dropped with a card: the card is still read, and the key problem is shown', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    const pem = await privatePkcs8Pem(fx.key);
+    await dropFiles(r.page, [
+      { name: 'key.pem', type: '', base64: Buffer.from(pem).toString('base64') },
+      { name: 'card.png', type: 'image/png', base64: Buffer.from(fx.cardQr).toString('base64') },
+    ]);
+    await waitVerdict(r.page, 'KEY_NEEDED');
+    assert.match((await r.page.textContent('.key-error')) ?? '', /private key/i);
+    assert.equal(await r.page.isVisible('#key-chip'), false);
+    await r.context.close();
+  });
+
+  test('the key chip does not overlap its buttons at 320 px', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url, { width: 320, height: 700 });
+    await chooseKeys(r.page, [{ name: 'a-long-issuer-key-file-name.json', text: fx.jwks }]);
+    const [label, change] = await r.page.evaluate(() => ['key-chip-label', 'key-change'].map((id) => {
+      const el = document.getElementById(id)!;
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const b = range.getBoundingClientRect();
+      return { left: b.left, right: b.right };
+    }));
+    assert.ok(label.right <= change.left, `label ends at ${label.right}, button starts at ${change.left}`);
+    assert.ok(await r.page.evaluate(() => document.documentElement.scrollWidth <= 320));
+    await r.context.close();
+  });
+});
+
 describe('camera (fake video capture)', () => {
+  test('cancelling while the camera permission is open: the camera is switched off when it arrives', { timeout: 60000 }, async () => {
+    const cam = await launch(['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream']);
+    try {
+      const r = await openPage(cam, server.url, { width: 390, height: 844 }, { permissions: ['camera'] });
+      await r.page.evaluate(() => {
+        const w = window as unknown as { __streams: MediaStream[] };
+        w.__streams = [];
+        const real = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+        navigator.mediaDevices.getUserMedia = async (c) => {
+          await new Promise((done) => setTimeout(done, 700));
+          const s = await real(c);
+          w.__streams.push(s);
+          return s;
+        };
+      });
+      await r.page.click('#btn-scan');
+      await r.page.click('#cam-cancel');
+      await r.page.waitForFunction(() => (window as unknown as { __streams: MediaStream[] }).__streams.length === 1);
+      await r.page.waitForTimeout(300);
+      const s = await r.page.evaluate(() => ({
+        states: (window as unknown as { __streams: MediaStream[] }).__streams.flatMap((x) => x.getTracks().map((t) => t.readyState)),
+        attached: (document.getElementById('video') as HTMLVideoElement).srcObject !== null,
+        view: document.body.dataset.view,
+      }));
+      assert.deepEqual(s, { states: ['ended'], attached: false, view: 'start' });
+      await r.context.close();
+    } finally {
+      await cam.close();
+    }
+  });
+
   test('scanning with the camera reads the card and stops the stream', { timeout: 90000 }, async () => {
     const video = join(outDir, 'fake-camera.y4m');
     writeFileSync(video, y4mVideo(fx.card, 1280, 720, 3));
