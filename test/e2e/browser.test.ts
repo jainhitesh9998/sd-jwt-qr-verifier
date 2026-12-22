@@ -581,6 +581,41 @@ describe('late work never replaces a newer card', () => {
     assert.ok(await r.page.evaluate(() => document.documentElement.scrollWidth <= 320));
     await r.context.close();
   });
+  test('nothing runs off the page on a phone zoomed to 200% (195 px and 160 px wide)', { timeout: 60000 }, async () => {
+    for (const width of [195, 160]) {
+      const r = await openPage(browser, server.url, { width, height: 422 });
+      const fits = async (state: string): Promise<void> => {
+        const wide = await r.page.evaluate(() => {
+          const max = document.documentElement.clientWidth;
+          return [...document.querySelectorAll('main *, header *, footer *')]
+            .filter((e) => e.checkVisibility() && !e.closest('.stage, .sr-only') && e.getBoundingClientRect().right > max + 0.5)
+            .map((e) => `${e.tagName}.${e.className} ${e.textContent?.slice(0, 30)}`);
+        });
+        assert.deepEqual(wide, [], `${state} at ${width} px`);
+      };
+      await fits('start');
+      await dropFiles(r.page, [{ name: 'c.txt', type: 'text/plain', base64: Buffer.from(fx.card).toString('base64') }]);
+      await waitVerdict(r.page, 'KEY_NEEDED');
+      await fits('key needed');
+      await r.page.click('#again');
+      await chooseKeys(r.page, [{ name: 'other-issuer-with-a-long-file-name.json', text: fx.otherJwks }]);
+      await r.page.waitForSelector('#key-chip:not([hidden])');
+      await dropFiles(r.page, [{ name: 'c.txt', type: 'text/plain', base64: Buffer.from(fx.card).toString('base64') }]);
+      await waitVerdict(r.page, 'KEY_NEEDED');
+      await fits('issuer not confirmed');
+      const [label, actions] = [await r.page.locator('.chip-label').boundingBox(), await r.page.locator('.chip-actions').boundingBox()];
+      assert.ok(label && actions && label.y + label.height <= actions.y + 1, 'the key label and its buttons are on separate rows');
+      await r.page.evaluate(() => document.getElementById('key-change')!.click());
+      await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+      await waitVerdict(r.page, 'VERIFIED');
+      await fits('verified');
+      await dropFiles(r.page, [{ name: 'c.txt', type: 'text/plain', base64: Buffer.from(fx.tampered).toString('base64') }]);
+      await waitVerdict(r.page, 'NOT_VERIFIED');
+      await fits('not verified');
+      await r.page.screenshot({ path: join(outDir, `narrow-${width}.png`), fullPage: true });
+      await r.context.close();
+    }
+  });
 });
 
 describe('camera (fake video capture)', () => {

@@ -682,11 +682,12 @@ main {
   position: relative; /* above the shadow of the part below it */
   z-index: 1;
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: auto minmax(0, 1fr);
   gap: 16px;
   align-items: start;
   padding: 20px;
   border-radius: 24px;
+  overflow-wrap: anywhere;
 }
 
 .verdict-icon {
@@ -1187,4 +1188,51 @@ main {
 
 #view-camera .actions {
   justify-content: center;
+}
+
+/* very narrow: small phones and phones zoomed to 200% */
+@media (max-width: 300px) {
+  main {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+  .surface {
+    padding: 20px 14px;
+  }
+  .verdict,
+  .joined .verdict {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+    padding: 18px 14px;
+  }
+  .hero h1 {
+    font-size: 2.25rem;
+  }
+  .hero h1,
+  h1,
+  .verdict-title,
+  .holder-name {
+    hyphens: auto;
+  }
+  .verdict-title,
+  .holder-name,
+  h1 {
+    font-size: 1.5rem;
+  }
+  .btn {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .chip {
+    flex-wrap: wrap;
+    padding: 12px 14px 6px;
+  }
+  .chip-label,
+  .chip-actions {
+    width: 100%;
+  }
+  .drop-overlay p {
+    font-size: 1.125rem;
+    padding: 16px;
+  }
 }
