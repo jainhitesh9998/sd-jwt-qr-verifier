@@ -537,7 +537,7 @@ export function startApp(selfSource: string | null): void {
   function showResult(r: VerifyResult): void {
     state.result = r;
     if (r.reason?.kind === 'not-a-card') {
-      message('notcard', 'Not an ID card code', describeReason(r.reason.code).text + ' ' + describeReason(r.reason.code).next, [
+      message('notcard', 'Not an ID card code', describeReason(r.reason.code).text + ' ' + describeReason(r.reason.code).next + (state.keyError ? ` ${unusedKeyNote(state.keyError)}` : ''), [
         { label: 'Check another card', run: goStart, primary: true },
       ]);
       return;
@@ -748,7 +748,7 @@ export function startApp(selfSource: string | null): void {
     return h('button', { class: `btn ${primary ? 'primary' : 'secondary'} big again`, id: 'again', attrs: { type: 'button' }, on: { click: goStart } }, 'Check another card');
   }
 
-  const unusedKeyNote = (error: string): string => `One of the key files you added was not used. ${error}`;
+  const unusedKeyNote = (error: string): string => `A key file you added was not used. ${error}`;
 
   function renderResult(r: VerifyResult, keepFocusOnKeyPanel: boolean): void {
     const root = byId('result-root');
