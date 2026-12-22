@@ -538,6 +538,36 @@ describe('late work never replaces a newer card', () => {
     await r.context.close();
   });
 
+  test('a bad key file is also named when the card is refused outright', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'signer.pem', text: fx.badIssuerSigner }]);
+    await dropFiles(r.page, [{ name: 'card.txt', type: 'text/plain', base64: Buffer.from(fx.badIssuerCard).toString('base64') }]);
+    await waitVerdict(r.page, 'VERIFIED');
+    await r.page.evaluate(() => document.getElementById('key-change')!.click());
+    await chooseKeys(r.page, [
+      { name: 'signer.pem', text: fx.badIssuerSigner },
+      { name: 'issuer.pem', text: fx.badIssuer },
+      { name: 'private.pem', text: await privatePkcs8Pem(fx.key) },
+    ]);
+    await waitVerdict(r.page, 'NOT_VERIFIED');
+    assert.match((await r.page.textContent('#result-root')) ?? '', /was not used\..*private\.pem/);
+    await r.context.close();
+  });
+
+  test('a key problem is forgotten when the keys are removed while the card is being read', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await slowNextPicture(r.page, 1000);
+    await dropFiles(r.page, [
+      { name: 'keys.json', type: '', base64: Buffer.from(fx.jwks).toString('base64') },
+      { name: 'private.pem', type: '', base64: Buffer.from(await privatePkcs8Pem(fx.key)).toString('base64') },
+      { name: 'card.png', type: 'image/png', base64: Buffer.from(fx.cardQr).toString('base64') },
+    ]);
+    await r.page.click('#key-remove');
+    await waitVerdict(r.page, 'KEY_NEEDED');
+    assert.equal(await r.page.locator('.key-error').count(), 0);
+    await r.context.close();
+  });
+
   test('the key chip does not overlap its buttons at 320 px', { timeout: 60000 }, async () => {
     const r = await openPage(browser, server.url, { width: 320, height: 700 });
     await chooseKeys(r.page, [{ name: 'a-long-issuer-key-file-name.json', text: fx.jwks }]);

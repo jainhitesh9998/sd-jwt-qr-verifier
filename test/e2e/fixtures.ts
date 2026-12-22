@@ -2,6 +2,8 @@
 
 import { b64urlEncode } from '../../src/core/bytes.ts';
 import { cardPhotoRecord, encodeJ2k, iso39794Record, jp2File, pngGradient } from '../helpers/images.ts';
+import 'reflect-metadata';
+import { KeyUsageFlags } from '@peculiar/x509';
 import { certB64, certPem, makePki } from '../helpers/certs.ts';
 import { issue, jwksOf, makeDisclosure, makeKey, salt, type TestKey } from '../helpers/issuer.ts';
 import { qrMatrix, qrPng } from '../helpers/qr.ts';
@@ -28,6 +30,10 @@ export interface Fixtures {
   certCard: string;
   certCardSigner: string;
   unrelatedCa: string;
+  /** a card, its signer certificate, and that signer's issuer certificate, which is not a CA */
+  badIssuerCard: string;
+  badIssuerSigner: string;
+  badIssuer: string;
   /** a QR with a web address, not a card */
   urlQr: Uint8Array;
 }
@@ -73,7 +79,12 @@ export async function makeFixtures(): Promise<Fixtures> {
   const pki = await makePki();
   const certCard = (await issue({ key: pki.signerKey, header: { alg: 'ES256', typ: 'dc+sd-jwt', x5c: [certB64(pki.signer)] }, plain, disclosable: { given_name: 'Kim', family_name: 'Specimen' } })).token;
   const unrelated = await makePki('ES256', { ca: { subject: 'CN=Other Test CA,O=Other Issuer' } });
+  const bad = await makePki('ES256', { ca: { ca: false, keyUsage: KeyUsageFlags.keyCertSign } });
+  const badIssuerCard = (await issue({ key: bad.signerKey, plain, disclosable: { given_name: 'Lee', family_name: 'Specimen' } })).token;
   return {
+    badIssuerCard,
+    badIssuerSigner: certPem(bad.signer),
+    badIssuer: certPem(bad.ca),
     emptyPng,
     certCard,
     certCardSigner: certPem(pki.signer),

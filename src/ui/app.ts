@@ -119,6 +119,7 @@ export function startApp(selfSource: string | null): void {
     state.store = emptyStore();
     state.keySources = [];
     state.keyError = null;
+    carriedKeyError = null;
     updateChip();
     announce('Issuer key removed.');
     if (state.pending) void verifyPending();
@@ -747,6 +748,8 @@ export function startApp(selfSource: string | null): void {
     return h('button', { class: `btn ${primary ? 'primary' : 'secondary'} big again`, id: 'again', attrs: { type: 'button' }, on: { click: goStart } }, 'Check another card');
   }
 
+  const unusedKeyNote = (error: string): string => `One of the key files you added was not used. ${error}`;
+
   function renderResult(r: VerifyResult, keepFocusOnKeyPanel: boolean): void {
     const root = byId('result-root');
     clear(root);
@@ -776,11 +779,12 @@ export function startApp(selfSource: string | null): void {
       const s = r.signer!;
       root.append(h('section', { class: 'signer' }, h('h2', {}, 'Who signed it'), s.trust === 'supplied-key' ? h('p', {}, s.explanation) : h('p', {}, h('strong', {}, s.name), '. ', s.explanation)));
       const notes = r.notes.filter((n) => !n.startsWith('Up to '));
-      if (state.keyError) notes.unshift(`One of the key files you added was not used. ${state.keyError}`);
+      if (state.keyError) notes.unshift(unusedKeyNote(state.keyError));
       if (notes.length) root.append(h('ul', { class: 'notes' }, ...notes.map((n) => h('li', {}, icon('info'), h('span', {}, n)))));
       root.append(anotherButton(), technical(r));
     } else {
       if (r.retryWithKey) root.append(keyPanel(r));
+      else if (state.keyError) root.append(h('ul', { class: 'notes' }, h('li', {}, icon('info'), h('span', {}, unusedKeyNote(state.keyError)))));
       if (r.claims && isJsonObject(r.claims)) {
         const rows = displayRows(r.claims, { photo: photoFromClaims(r.claims)?.claim });
         if (rows.length) {
