@@ -76,7 +76,7 @@ describe('states and refusals', () => {
     await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
     await chooseImage(r.page, 'tampered.png', fx.tamperedQr);
     await waitVerdict(r.page, 'NOT_VERIFIED');
-    assert.equal(await r.page.$('#photo'), null);
+    assert.equal(await r.page.locator('#photo').count(), 0);
     assert.match((await r.page.textContent('#verdict')) ?? '', /changed or added after it was issued/);
     // nothing from the card is shown as good: any field list sits inside a collapsed details element
     assert.equal(await r.page.evaluate(() => [...document.querySelectorAll('#result-root .fields')].filter((e) => !e.closest('details')).length), 0);
@@ -91,7 +91,7 @@ describe('states and refusals', () => {
     await waitVerdict(r.page, 'KEY_NEEDED');
     assert.match((await r.page.textContent('#key-panel')) ?? '', /not from the person|Never use a key given to you by the person/);
     assert.ok(await r.page.isVisible('#key-choose'));
-    assert.equal(await r.page.$('#photo'), null);
+    assert.equal(await r.page.locator('#photo').count(), 0);
     await r.context.close();
   });
 
@@ -105,7 +105,7 @@ describe('states and refusals', () => {
     await r.page.waitForSelector('.photo-missing', { timeout: 15000 });
     assert.match((await r.page.textContent('.photo-missing')) ?? '', /could not be shown/);
     await r.page.waitForSelector('#same-list:has-text("no photo from the code")');
-    assert.equal(await r.page.$('#photo'), null);
+    assert.equal(await r.page.locator('#photo').count(), 0);
     await r.context.close();
   });
 
@@ -239,12 +239,12 @@ describe('errors say what happened (item 6)', () => {
     await chooseImage(r.page, 'blank.png', pngGradient(600, 400));
     await r.page.waitForSelector('#view-message:not([hidden])', { timeout: 30000 });
     assert.equal(await r.page.textContent('#message-title'), 'Could not read the code');
-    assert.equal(await r.page.$('#verdict'), null);
+    assert.equal(await r.page.locator('#verdict').count(), 0);
     assert.ok(await r.page.isVisible('#message-box button.primary'));
 
     await chooseImage(r.page, 'url.png', fx.urlQr);
     await r.page.waitForSelector('#message-title:text("Not an ID card code")', { timeout: 30000 });
-    assert.equal(await r.page.$('#verdict'), null);
+    assert.equal(await r.page.locator('#verdict').count(), 0);
 
     await chooseImage(r.page, 'tampered.png', fx.tamperedQr);
     await waitVerdict(r.page, 'NOT_VERIFIED');
@@ -398,6 +398,21 @@ describe('late work never replaces a newer card', () => {
     await r.context.close();
   });
 
+  test('a slow check with a key that was replaced meanwhile does not decide the result', { timeout: 60000 }, async () => {
+    const r = await openPage(browser, server.url);
+    await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
+    await r.page.waitForSelector('#key-chip:not([hidden])');
+    await slowNextCheck(r.page, 1000);
+    await drop(r.page, fx.card2);
+    await r.page.waitForSelector('#view-busy:not([hidden])');
+    await r.page.evaluate(() => document.getElementById('key-change')!.click());
+    await chooseKeys(r.page, [{ name: 'other-issuer.json', text: fx.otherJwks }]);
+    await waitVerdict(r.page, 'KEY_NEEDED');
+    await r.page.waitForTimeout(1500); // the check with the old key ends in this time
+    assert.equal(await r.page.textContent('#verdict-title'), 'Issuer not confirmed');
+    await r.context.close();
+  });
+
   test('a photo that fails late changes its own card’s page only', { timeout: 60000 }, async () => {
     const r = await openPage(browser, server.url);
     await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
@@ -470,7 +485,7 @@ describe('late work never replaces a newer card', () => {
     await waitVerdict(r.page, 'KEY_NEEDED');
     await r.page.waitForTimeout(500);
     assert.equal(await r.page.getAttribute('#verdict', 'data-verdict'), 'KEY_NEEDED');
-    assert.equal(await r.page.$('#photo'), null);
+    assert.equal(await r.page.locator('#photo').count(), 0);
     await r.context.close();
   });
 
@@ -496,7 +511,7 @@ describe('late work never replaces a newer card', () => {
     await r.page.waitForSelector('#view-message:not([hidden])', { timeout: 30000 });
     await dropFiles(r.page, [{ name: 'card.txt', type: 'text/plain', base64: Buffer.from(fx.card).toString('base64') }]);
     await waitVerdict(r.page, 'KEY_NEEDED');
-    assert.equal(await r.page.$('.key-error'), null);
+    assert.equal(await r.page.locator('.key-error').count(), 0);
     await r.context.close();
   });
 
