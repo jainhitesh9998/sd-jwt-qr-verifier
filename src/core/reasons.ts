@@ -100,7 +100,7 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
       return { text: 'That text is too long to be an ID card code.', next: 'Scan the card instead.' };
     case 'INPUT_BAD_CHARS':
     case 'NOT_SD_JWT':
-      return { text: 'This isn’t an ID card code we can check.', next: 'Make sure you scanned the QR code on the ID card.' };
+      return { text: 'We can’t check this code.', next: 'Make sure you scanned the QR code on the ID card.' };
     case 'FORMAT_INVALID':
     case 'JSON_DUPLICATE_KEY':
     case 'JSON_TOO_DEEP':
@@ -113,17 +113,17 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
     case 'CLAIM_TYPE_INVALID':
       return { text: 'The data on this card is damaged.', next: CHANGED_NEXT };
     case 'TYP_INVALID':
-      return { text: 'This isn’t the kind of ID card we can check.', next: CHANGED_NEXT };
+      return { text: 'We can’t check this kind of card.', next: CHANGED_NEXT };
     case 'ALG_NONE':
       return { text: 'This card isn’t signed by anyone.', next: CHANGED_NEXT };
     case 'ALG_SYMMETRIC':
       return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
     case 'ALG_NOT_ALLOWED':
-      return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
+      return { text: 'We can’t check this kind of card.', next: CHANGED_NEXT };
     case 'CRIT_PRESENT':
-      return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
+      return { text: 'We can’t check this kind of card.', next: CHANGED_NEXT };
     case 'SD_ALG_UNSUPPORTED':
-      return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
+      return { text: 'We can’t check this kind of card.', next: CHANGED_NEXT };
     case 'DISCLOSURE_REPEATED':
     case 'DIGEST_REPEATED':
     case 'CLAIM_COLLISION':
@@ -132,15 +132,15 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
     case 'DISCLOSURE_UNREFERENCED':
       return { text: 'The details on this card were changed.', next: CHANGED_NEXT };
     case 'EXPIRED':
-      return { text: `This card expired${detail ? ` on ${detail}` : ''}.`, next: 'Ask for a card that is still valid.' };
+      return { text: `This card expired${detail ? ` on ${detail}` : ''}.`, next: 'Don’t accept it. Ask for a card that’s still valid.' };
     case 'NOT_YET_VALID':
-      return { text: `This card isn’t valid yet${detail ? `. It starts on ${detail}` : ''}.`, next: 'Check the date on this device, then try again.' };
+      return { text: `This card isn’t valid yet${detail ? `. It’s valid from ${detail}` : ''}.`, next: 'Check the date on this device. If it’s right, don’t accept this card.' };
     case 'ISSUED_IN_FUTURE':
-      return { text: 'This card has an issue date in the future.', next: 'Check the date on this device, then try again.' };
+      return { text: 'This card has an issue date in the future.', next: 'Check the date on this device. If it’s right, don’t accept this card.' };
     case 'KEY_NEEDED':
-      return { text: 'Add the issuer’s key to finish checking this card.', next: 'Get it from the issuer, not from the person showing the card.' };
+      return { text: 'This card isn’t verified yet. Add the issuer’s key to finish.', next: 'Get it from the issuer, not from the person showing the card.' };
     case 'KEY_NEEDED_CA_ONLY':
-      return { text: 'This card needs one more file from the issuer.', next: 'Add the signer’s certificate or public key too.' };
+      return { text: 'This card isn’t verified yet. We need one more file from the issuer.', next: 'Add the signer’s certificate or public key.' };
     case 'KEY_NOT_NAMED':
       return { text: 'This card doesn’t match the issuer key you added.', next: 'Don’t accept it unless the issuer’s own key confirms it.' };
     case 'KEY_ALG_MISMATCH':
@@ -148,11 +148,11 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
     case 'SIGNATURE_INVALID':
       return { text: 'This card was changed, or it didn’t come from this issuer.', next: CHANGED_NEXT };
     case 'ALG_UNAVAILABLE':
-      return { text: 'This browser can’t check this card.', next: 'Try the latest Chrome, Edge, Firefox or Safari.' };
+      return { text: 'This browser can’t check this card.', next: 'Try the latest Chrome, Edge, Firefox or Safari. Don’t accept the card until it’s verified.' };
     case 'CERT_EXPIRED':
-      return { text: 'The issuer’s certificate has expired.', next: 'Don’t accept this card until the issuer gives you a new one.' };
+      return { text: 'The signing certificate has expired.', next: 'Don’t accept this card until the issuer gives you a new certificate.' };
     case 'CERT_NOT_YET_VALID':
-      return { text: 'The issuer’s certificate isn’t valid yet.', next: 'Check the date on this device, then try again.' };
+      return { text: 'The signing certificate isn’t valid yet.', next: 'Check the date on this device. If it’s right, don’t accept this card.' };
     case 'CERT_IS_CA':
       return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
     case 'CERT_KEY_USAGE':
@@ -160,9 +160,9 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
     case 'CHAIN_BROKEN':
       return { text: 'This card doesn’t match the issuer certificate you added.', next: 'Check that you have the right certificate. If you do, don’t accept this card.' };
     case 'CHAIN_CA_INVALID':
-      return { text: 'One of the issuer’s certificates isn’t valid.', next: 'Don’t accept this card until the issuer gives you a new one.' };
+      return { text: 'One of the certificates behind this card isn’t valid.', next: 'Don’t accept this card until the issuer gives you a new certificate.' };
     case 'X5C_KEY_MISMATCH':
-      return { text: 'The issuer’s key file has a mistake in it.', next: 'Ask the issuer for a correct one.' };
+      return { text: 'The issuer’s key file has a mistake in it.', next: 'Don’t accept this card until the issuer gives you a correct one.' };
     case 'SIGNER_NOT_TRUSTED':
       return { text: 'We can’t confirm who made this card yet.', next: 'Don’t accept it until the issuer’s key confirms it.' };
   }

@@ -104,7 +104,7 @@ describe('states and refusals', () => {
     await waitVerdict(r.page, 'VERIFIED');
     await r.page.waitForSelector('.photo-missing', { timeout: 15000 });
     assert.match((await r.page.textContent('.photo-missing')) ?? '', /could not be shown/);
-    await r.page.waitForSelector('#verdict-next:has-text("no photo to compare")');
+    await r.page.waitForSelector('#verdict-next:has-text("another ID with a photo")');
     assert.equal(await r.page.locator('#photo').count(), 0);
     await r.context.close();
   });

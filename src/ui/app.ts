@@ -27,7 +27,7 @@ const MAX_IMAGE_FILE = 40 * 1024 * 1024;
 const MAX_TEXT_FILE = 300 * 1024;
 const BUSY_DELAY_MS = 300;
 const COMPARE_PHOTO = 'Does the photo match the person?';
-const COMPARE_NO_PHOTO = 'There’s no photo to compare. Ask for another ID with a photo.';
+const COMPARE_NO_PHOTO = 'Ask for another ID with a photo.';
 
 export function startApp(selfSource: string | null): void {
   const decoder = new Decoder(selfSource);
@@ -570,7 +570,7 @@ export function startApp(selfSource: string | null): void {
         cls = 'ok';
         ic = 'check';
         title = 'Verified';
-        sub = 'The details below are genuine.';
+        sub = 'These details haven’t been changed since the card was issued.';
         next = r.claims && photoFromClaims(r.claims as JsonObject)?.image ? COMPARE_PHOTO : COMPARE_NO_PHOTO;
         break;
       case 'NOT_VERIFIED':
@@ -593,14 +593,14 @@ export function startApp(selfSource: string | null): void {
         cls = 'key';
         ic = 'key';
         title = 'Issuer key needed';
-        sub = r.reason?.code === 'KEY_NEEDED' ? 'Add the issuer’s key to finish checking this card.' : (reason?.text ?? '');
+        sub = reason?.text ?? '';
         break;
       default: {
         cls = 'warn';
         ic = 'warn';
         title = 'Not confirmed yet';
         const by = r.signer?.certificate ? shortName(r.signer.certificate.subject) : null;
-        sub = by ? `This card says it’s from “${by}”. We can’t confirm that yet.` : (reason?.text ?? '');
+        sub = by ? `This card says it’s from “${by}”. Nothing you added proves that.` : (reason?.text ?? '');
         next = reason?.next ?? null;
       }
     }
@@ -618,8 +618,8 @@ export function startApp(selfSource: string | null): void {
     let why: string | null;
     if (code === 'KEY_NEEDED') why = null;
     else if (code === 'KEY_NOT_NAMED') why = 'Is the card from a different issuer? Add that issuer’s key.';
-    else if (code === 'KEY_NEEDED_CA_ONLY') why = null;
-    else if (code === 'SIGNER_NOT_TRUSTED') why = 'Use the issuer’s key or CA certificate.';
+    else if (code === 'KEY_NEEDED_CA_ONLY') why = 'Add the signer’s certificate or public key.';
+    else if (code === 'SIGNER_NOT_TRUSTED') why = null;
     else if (code === 'CHAIN_BROKEN') why = 'Have another certificate or key from the issuer? Try it here.';
     else if (code === 'KEY_ALG_MISMATCH') why = 'Have another key from the issuer? Try it here.';
     else why = 'Not sure it was the right key? Try another one from the issuer.';
