@@ -26,8 +26,8 @@ interface State {
 const MAX_IMAGE_FILE = 40 * 1024 * 1024;
 const MAX_TEXT_FILE = 300 * 1024;
 const BUSY_DELAY_MS = 300;
-const COMPARE_PHOTO = 'Compare the photo and details with the person and the printed card.';
-const COMPARE_NO_PHOTO = 'Compare the details with the printed card, and check another document with a photo.';
+const COMPARE_PHOTO = 'Does the photo match the person?';
+const COMPARE_NO_PHOTO = 'There’s no photo to compare. Ask for another ID with a photo.';
 
 export function startApp(selfSource: string | null): void {
   const decoder = new Decoder(selfSource);
@@ -480,13 +480,13 @@ export function startApp(selfSource: string | null): void {
   function wrongKeyText(r: VerifyResult): string {
     switch (r.reason?.code) {
       case 'CHAIN_BROKEN':
-        return 'That CA certificate did not issue this card’s signer. Choose the issuer’s CA certificate or key.';
+        return 'That certificate doesn’t match this card. Try another one from the issuer.';
       case 'KEY_ALG_MISMATCH':
-        return 'That key is a different type from the one this card was signed with. Choose the issuer’s key file for this card.';
+        return 'That key doesn’t match this card. Try another one from the issuer.';
       case 'SIGNATURE_INVALID':
-        return 'That key did not confirm this card. Choose the key file for this card’s issuer. If you are sure the key is right, do not accept the card.';
+        return 'That key doesn’t match this card. If you’re sure it’s the right key, don’t accept the card.';
       default:
-        return 'That key is not the one this card was signed with. Choose the key file for this card’s issuer.';
+        return 'That key doesn’t match this card. Try another one from the issuer.';
     }
   }
 
@@ -570,7 +570,7 @@ export function startApp(selfSource: string | null): void {
         cls = 'ok';
         ic = 'check';
         title = 'Verified';
-        sub = 'The code on this card was signed with the issuer’s key and has not been changed.';
+        sub = 'The details below are genuine.';
         next = r.claims && photoFromClaims(r.claims as JsonObject)?.image ? COMPARE_PHOTO : COMPARE_NO_PHOTO;
         break;
       case 'NOT_VERIFIED':
@@ -593,15 +593,15 @@ export function startApp(selfSource: string | null): void {
         cls = 'key';
         ic = 'key';
         title = 'Issuer key needed';
-        sub = r.reason?.code === 'KEY_NEEDED' ? 'The card was read. Add the issuer’s public key to confirm that it is genuine.' : (reason?.text ?? '');
+        sub = r.reason?.code === 'KEY_NEEDED' ? 'Add the issuer’s key to finish checking this card.' : (reason?.text ?? '');
         break;
       default: {
         cls = 'warn';
         ic = 'warn';
-        title = 'Signed, but signer not confirmed';
+        title = 'Not confirmed yet';
         const by = r.signer?.certificate ? shortName(r.signer.certificate.subject) : null;
-        sub = by ? `The card is signed by “${by}”, but nothing yet confirms that this is the issuer.` : (reason?.text ?? '');
-        next = 'Do not rely on this card until the issuer’s key confirms it.';
+        sub = by ? `This card says it’s from “${by}”. We can’t confirm that yet.` : (reason?.text ?? '');
+        next = reason?.next ?? null;
       }
     }
     const heading = h('h1', { class: 'verdict-title', id: 'verdict-title', attrs: { 'data-focus': '', tabindex: '-1' } }, title);
@@ -617,12 +617,12 @@ export function startApp(selfSource: string | null): void {
     const code = r.reason?.code;
     let why: string | null;
     if (code === 'KEY_NEEDED') why = null;
-    else if (code === 'KEY_NOT_NAMED') why = 'If the card comes from a different issuer, add that issuer’s key.';
-    else if (code === 'KEY_NEEDED_CA_ONLY') why = 'You added a CA certificate. This card does not carry its own certificate, so also add the signer’s certificate or public key.';
-    else if (code === 'SIGNER_NOT_TRUSTED') why = 'To confirm who signed it, add the issuer’s CA certificate or key.';
-    else if (code === 'CHAIN_BROKEN') why = 'The CA certificate you added did not issue this card’s signer. If you have the issuer’s right CA certificate or key, add it.';
-    else if (code === 'KEY_ALG_MISMATCH') why = 'The key you added is a different type from the card’s signature. If you have another key file from the issuer, add it.';
-    else why = 'If you are not sure the key you added is the issuer’s, try another key file from the issuer.';
+    else if (code === 'KEY_NOT_NAMED') why = 'Is the card from a different issuer? Add that issuer’s key.';
+    else if (code === 'KEY_NEEDED_CA_ONLY') why = null;
+    else if (code === 'SIGNER_NOT_TRUSTED') why = 'Use the issuer’s key or CA certificate.';
+    else if (code === 'CHAIN_BROKEN') why = 'Have another certificate or key from the issuer? Try it here.';
+    else if (code === 'KEY_ALG_MISMATCH') why = 'Have another key from the issuer? Try it here.';
+    else why = 'Not sure it was the right key? Try another one from the issuer.';
     const textarea = h('textarea', { id: 'key-text', attrs: { rows: '5', spellcheck: 'false', autocomplete: 'off', autocapitalize: 'off' } });
     const err = state.keyError ? h('p', { class: 'key-error', attrs: { role: 'alert' } }, icon('warn'), h('span', {}, state.keyError)) : null;
     const names: string[] = [];
@@ -673,14 +673,14 @@ export function startApp(selfSource: string | null): void {
   function signedBy(r: VerifyResult): HTMLElement {
     const s = r.signer!;
     const what = s.trust === 'supplied-ca' || !s.key ? 'the CA certificate you added' : s.key.source;
-    const source = `Confirmed with ${what}, which must come from the issuer.`;
+    const source = `Checked with ${what}. Only trust this if it came from the issuer.`;
     return h('section', { class: 'signer' }, h('h2', {}, 'Signed by'), h('p', { class: 'signer-name' }, s.certificate ? s.name : 'The issuer whose key you added'), h('p', { class: 'muted small' }, source));
   }
 
   function photoFigure(found: PhotoFound | undefined): HTMLElement {
-    if (!found) return h('div', { class: 'photo-missing' }, icon('person', 'icon icon-xl'), h('p', {}, 'This card’s code has no photo.'));
+    if (!found) return h('div', { class: 'photo-missing' }, icon('person', 'icon icon-xl'), h('p', {}, 'This card has no photo in its QR code.'));
     if (!found.image) {
-      return h('div', { class: 'photo-missing' }, icon('person', 'icon icon-xl'), h('p', {}, `The photo in the code could not be shown. ${found.error?.message ?? ''} The card itself checked out.`));
+      return h('div', { class: 'photo-missing' }, icon('person', 'icon icon-xl'), h('p', {}, 'The photo could not be shown.'));
     }
     const img = found.image;
     const canvas = h('canvas', { class: 'photo-canvas', id: 'photo', attrs: { role: 'img', 'aria-label': 'Photo of the card holder, from the card’s code', 'data-ready': 'false' } });
@@ -693,7 +693,7 @@ export function startApp(selfSource: string | null): void {
     const figure = h('figure', { class: 'photo' }, canvas, h('figcaption', {}, 'Photo from the QR code'));
     void drawPhoto(canvas, found).catch(() => {
       if (!figure.isConnected) return; // another card is on the page now
-      figure.replaceWith(h('div', { class: 'photo-missing' }, icon('person', 'icon icon-xl'), h('p', {}, 'The photo in the code could not be shown. The card itself checked out.')));
+      figure.replaceWith(h('div', { class: 'photo-missing' }, icon('person', 'icon icon-xl'), h('p', {}, 'The photo could not be shown.')));
       const next = document.getElementById('verdict-next'); // it asks to compare the photo
       if (next) next.textContent = COMPARE_NO_PHOTO;
     });
@@ -728,7 +728,9 @@ export function startApp(selfSource: string | null): void {
     for (const c of r.checks) ul.append(h('li', { class: c.ok ? 'pass' : 'fail' }, icon(c.ok ? 'tick' : 'cross'), h('span', {}, `${c.ok ? '' : 'Failed: '}${c.text}`)));
     body.append(ul);
     if (r.verdict === 'VERIFIED' && r.signer) body.append(h('p', { class: 'small' }, r.signer.explanation));
-    if (r.reason?.detail) body.append(h('p', { class: 'mono-wrap small' }, `Detail: ${r.reason.detail}`));
+    if (r.reason) body.append(h('p', { class: 'mono-wrap small' }, `Reason: ${r.reason.code}${r.reason.detail ? ` (${r.reason.detail})` : ''}`));
+    const photoError = r.verdict === 'VERIFIED' && r.claims ? photoFromClaims(r.claims as JsonObject)?.error : undefined;
+    if (photoError) body.append(h('p', { class: 'small' }, `Photo: ${photoError.message}`));
     if (r.signer?.certificate) {
       const c = r.signer.certificate;
       body.append(

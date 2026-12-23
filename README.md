@@ -32,7 +32,7 @@ nothing after it is closed, and also works when saved and opened from disk.
 | **Not verified** | Something failed: the signature, a changed or added detail, the dates, the certificate chain, or the format. The page says which, in plain words. No photo is shown and nothing on the card should be relied on. |
 | **Issuer key needed** | The code was read, but there is no key yet. Add the issuer's key; the card is checked again without rescanning. |
 | **Issuer not confirmed** | The card was not signed with the issuer key you added. Do not accept it unless a key you get from this card's issuer confirms it. |
-| **Signed, but signer not confirmed** | The card carries its own certificate and its signature is correct, but nothing you supplied confirms that certificate belongs to the issuer. Add the issuer's CA certificate or key. This is never shown as good. |
+| **Not confirmed yet** | The card carries its own certificate and its signature is correct, but nothing you supplied confirms that certificate belongs to the issuer. Add the issuer's CA certificate or key. This is never shown as good. |
 
 "Could not read the code" and "Not an ID card code" are not verdicts about the
 card: they mean the page could not get a card out of the picture.

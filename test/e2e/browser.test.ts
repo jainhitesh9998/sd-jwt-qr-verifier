@@ -77,7 +77,7 @@ describe('states and refusals', () => {
     await chooseImage(r.page, 'tampered.png', fx.tamperedQr);
     await waitVerdict(r.page, 'NOT_VERIFIED');
     assert.equal(await r.page.locator('#photo').count(), 0);
-    assert.match((await r.page.textContent('#verdict')) ?? '', /changed or added after it was issued/);
+    assert.match((await r.page.textContent('#verdict')) ?? '', /The details on this card were changed/);
     // nothing from the card is shown as good: any field list sits inside a collapsed details element
     assert.equal(await r.page.evaluate(() => [...document.querySelectorAll('#result-root .fields')].filter((e) => !e.closest('details')).length), 0);
     assert.doesNotMatch((await r.page.innerText('#result-root')) ?? '', /Mallory|Alex/);
@@ -104,7 +104,7 @@ describe('states and refusals', () => {
     await waitVerdict(r.page, 'VERIFIED');
     await r.page.waitForSelector('.photo-missing', { timeout: 15000 });
     assert.match((await r.page.textContent('.photo-missing')) ?? '', /could not be shown/);
-    await r.page.waitForSelector('#verdict-next:has-text("another document with a photo")');
+    await r.page.waitForSelector('#verdict-next:has-text("no photo to compare")');
     assert.equal(await r.page.locator('#photo').count(), 0);
     await r.context.close();
   });
@@ -185,7 +185,7 @@ describe('the key step (item 4)', () => {
     await waitVerdict(r.page, 'KEY_NEEDED');
     await chooseKeys(r.page, [{ name: 'other-issuer.json', text: fx.otherJwks }]);
     await r.page.waitForSelector('.key-error');
-    assert.match((await r.page.textContent('.key-error')) ?? '', /not the one this card was signed with/);
+    assert.match((await r.page.textContent('.key-error')) ?? '', /doesn’t match this card/);
     assert.equal(await r.page.getAttribute('#verdict', 'data-verdict'), 'KEY_NEEDED');
     assert.equal(await r.page.isVisible('#key-chip'), false);
     await chooseKeys(r.page, [{ name: 'issuer-jwks.json', text: fx.jwks }]);
@@ -213,9 +213,9 @@ describe('the key step (item 4)', () => {
     await waitVerdict(r.page, 'SIGNER_NOT_TRUSTED');
     await chooseKeys(r.page, [{ name: 'signer.pem', text: fx.certCardSigner }]);
     await waitVerdict(r.page, 'VERIFIED');
-    assert.match((await r.page.textContent('.signer')) ?? '', /Confirmed with signer\.pem, which must come from the issuer/);
+    assert.match((await r.page.textContent('.signer')) ?? '', /Checked with signer\.pem\. Only trust this if it came from the issuer/);
     await chooseKeys(r.page, [{ name: 'ca.pem', text: fx.certCardCa }]);
-    await r.page.waitForFunction(() => /Confirmed with the CA certificate you added/.test(document.querySelector('.signer')?.textContent ?? ''));
+    await r.page.waitForFunction(() => /Checked with the CA certificate you added/.test(document.querySelector('.signer')?.textContent ?? ''));
     await r.context.close();
   });
 
@@ -227,7 +227,7 @@ describe('the key step (item 4)', () => {
     await waitVerdict(r.page, 'KEY_NEEDED');
     assert.equal(await r.page.textContent('#verdict-title'), 'Issuer not confirmed');
     assert.match((await r.page.getAttribute('#verdict', 'class')) ?? '', /verdict-warn/);
-    assert.match((await r.page.textContent('#verdict')) ?? '', /was not signed with the issuer key you added.*Do not accept it/);
+    assert.match((await r.page.textContent('#verdict')) ?? '', /doesn’t match the issuer key you added.*Don’t accept it/);
     assert.ok(await r.page.isVisible('#key-choose'));
     await r.context.close();
   });
@@ -261,7 +261,7 @@ describe('errors say what happened (item 6)', () => {
     await chooseImage(r.page, 'tampered.png', fx.tamperedQr);
     await waitVerdict(r.page, 'NOT_VERIFIED');
     assert.equal(await r.page.textContent('#verdict-title'), 'Not verified');
-    const text = (await r.page.textContent('#view-result')) ?? '';
+    const text = await r.page.innerText('#view-result'); // what is visible: the code is in the closed technical details
     assert.doesNotMatch(text, /DISCLOSURE_|VerifyError|at [a-zA-Z]+ \(/);
     await r.context.close();
   });
@@ -433,7 +433,7 @@ describe('late work never replaces a newer card', () => {
     await drop(r.page, fx.emptyPng);
     await r.page.waitForSelector('.photo-missing');
     assert.match(await text(r.page), /Robin Example/);
-    assert.doesNotMatch(await text(r.page), /Compare the photo/);
+    assert.doesNotMatch(await text(r.page), /Does the photo match/);
     // with another card on the page by then: that card is left alone
     await slowNextPicture(r.page, 1000);
     await drop(r.page, fx.emptyPng);
@@ -442,7 +442,7 @@ describe('late work never replaces a newer card', () => {
     await photoLevels(r.page);
     await r.page.waitForTimeout(1500);
     assert.match(await text(r.page), /Sam Sample/);
-    assert.match(await text(r.page), /Compare the photo/);
+    assert.match(await text(r.page), /Does the photo match/);
     await r.context.close();
   });
 

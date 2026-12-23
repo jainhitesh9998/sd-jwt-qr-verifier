@@ -402,7 +402,7 @@ export async function verifyCard(input: string, store: KeyStore, opts: VerifyOpt
     }
     if (parsed.kbJwt !== null) ctx.notes.push('The card includes a holder proof (key binding). This page does not check it.');
     else if (hasOwn(processed.claims, 'cnf')) ctx.notes.push('The card is tied to a holder key. This page does not ask the holder to prove it.');
-    if (hasOwn(processed.claims, 'status')) ctx.notes.push('This check cannot tell whether the issuer has cancelled the card since. Ask the issuer if you need to be sure.');
+    if (hasOwn(processed.claims, 'status')) ctx.notes.push('This check can’t tell if the card was cancelled. Ask the issuer if you need to be sure.');
 
     if (signer.trust === 'none') {
       result.verdict = 'SIGNER_NOT_TRUSTED';

@@ -90,17 +90,17 @@ export interface ReasonText {
   next: string;
 }
 
-const CHANGED_NEXT = 'Do not accept this card. Ask for another proof of identity.';
+const CHANGED_NEXT = 'Don’t accept this card. Ask for another ID.';
 
 export function describeReason(code: ReasonCode, detail?: string): ReasonText {
   switch (code) {
     case 'INPUT_EMPTY':
-      return { text: 'There was nothing to check.', next: 'Scan the card or paste the text from its code.' };
+      return { text: 'There was nothing to check.', next: 'Scan the card, or paste the text from its QR code.' };
     case 'INPUT_TOO_LARGE':
-      return { text: 'This is far too long to be the code from an ID card.', next: 'Check that you pasted the right text, or scan the card instead.' };
+      return { text: 'That text is too long to be an ID card code.', next: 'Scan the card instead.' };
     case 'INPUT_BAD_CHARS':
     case 'NOT_SD_JWT':
-      return { text: 'This code is not an ID card that this page can check.', next: 'Make sure you scanned the large code on the ID card, not another code.' };
+      return { text: 'This isn’t an ID card code we can check.', next: 'Make sure you scanned the QR code on the ID card.' };
     case 'FORMAT_INVALID':
     case 'JSON_DUPLICATE_KEY':
     case 'JSON_TOO_DEEP':
@@ -111,59 +111,59 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
     case 'CLAIM_PROTO':
     case 'VCT_INVALID':
     case 'CLAIM_TYPE_INVALID':
-      return { text: 'The card’s data is damaged or was not made correctly, so it cannot be trusted.', next: CHANGED_NEXT };
+      return { text: 'The data on this card is damaged.', next: CHANGED_NEXT };
     case 'TYP_INVALID':
-      return { text: 'This code is a signed document, but not the kind of ID card this page checks.', next: CHANGED_NEXT };
+      return { text: 'This isn’t the kind of ID card we can check.', next: CHANGED_NEXT };
     case 'ALG_NONE':
-      return { text: 'The card has no signature at all.', next: CHANGED_NEXT };
+      return { text: 'This card isn’t signed by anyone.', next: CHANGED_NEXT };
     case 'ALG_SYMMETRIC':
-      return { text: 'The card uses a kind of signature that anyone with the checking key could make, so it proves nothing.', next: CHANGED_NEXT };
+      return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
     case 'ALG_NOT_ALLOWED':
-      return { text: `The card uses a signature method that is not accepted${detail ? ` (${detail})` : ''}.`, next: CHANGED_NEXT };
+      return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
     case 'CRIT_PRESENT':
-      return { text: 'The card asks for processing rules that this page does not support, so it cannot be checked safely.', next: CHANGED_NEXT };
+      return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
     case 'SD_ALG_UNSUPPORTED':
-      return { text: 'The card protects its details with a method this page does not accept.', next: CHANGED_NEXT };
+      return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
     case 'DISCLOSURE_REPEATED':
     case 'DIGEST_REPEATED':
     case 'CLAIM_COLLISION':
     case 'REGISTERED_CLAIM_DISCLOSED':
-      return { text: 'The card’s details were put together in a way that is not allowed, so they cannot be trusted.', next: CHANGED_NEXT };
+      return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
     case 'DISCLOSURE_UNREFERENCED':
-      return { text: 'Some details on this card were changed or added after it was issued.', next: CHANGED_NEXT };
+      return { text: 'The details on this card were changed.', next: CHANGED_NEXT };
     case 'EXPIRED':
-      return { text: `This card has expired${detail ? ` (valid until ${detail})` : ''}.`, next: 'Ask the person for a card that is still valid.' };
+      return { text: `This card expired${detail ? ` on ${detail}` : ''}.`, next: 'Ask for a card that is still valid.' };
     case 'NOT_YET_VALID':
-      return { text: `This card is not valid yet${detail ? ` (valid from ${detail})` : ''}.`, next: 'Check the date and time on this device, then try again.' };
+      return { text: `This card isn’t valid yet${detail ? `. It starts on ${detail}` : ''}.`, next: 'Check the date on this device, then try again.' };
     case 'ISSUED_IN_FUTURE':
-      return { text: 'This card says it was issued in the future.', next: 'Check the date and time on this device, then try again.' };
+      return { text: 'This card has an issue date in the future.', next: 'Check the date on this device, then try again.' };
     case 'KEY_NEEDED':
-      return { text: 'To confirm who issued this card, this page needs the issuer’s public key.', next: 'Add the issuer’s key file. Get it from the issuer, not from the person showing the card.' };
+      return { text: 'Add the issuer’s key to finish checking this card.', next: 'Get it from the issuer, not from the person showing the card.' };
     case 'KEY_NEEDED_CA_ONLY':
-      return { text: 'You added a CA certificate, but this card does not carry its signer’s certificate, so the CA alone cannot confirm it.', next: 'Also add the signer’s certificate or public key from the issuer.' };
+      return { text: 'This card needs one more file from the issuer.', next: 'Add the signer’s certificate or public key too.' };
     case 'KEY_NOT_NAMED':
-      return { text: 'This card was not signed with the issuer key you added.', next: 'Do not accept it unless a key you get from this card’s issuer confirms it.' };
+      return { text: 'This card doesn’t match the issuer key you added.', next: 'Don’t accept it unless the issuer’s own key confirms it.' };
     case 'KEY_ALG_MISMATCH':
-      return { text: `The key does not fit the card’s signature${detail ? ` (${detail})` : ''}.`, next: 'Check that you have the right key from the issuer. If you do, do not accept this card.' };
+      return { text: 'This card doesn’t match the issuer key you added.', next: 'Check that you have the right key. If you do, don’t accept this card.' };
     case 'SIGNATURE_INVALID':
-      return { text: 'The signature does not match. The card was changed after it was issued, or it was not signed with this key.', next: CHANGED_NEXT };
+      return { text: 'This card was changed, or it didn’t come from this issuer.', next: CHANGED_NEXT };
     case 'ALG_UNAVAILABLE':
-      return { text: `This browser cannot check this kind of signature${detail ? ` (${detail})` : ''}.`, next: 'Open this page in a current version of Chrome, Edge, Firefox or Safari.' };
+      return { text: 'This browser can’t check this card.', next: 'Try the latest Chrome, Edge, Firefox or Safari.' };
     case 'CERT_EXPIRED':
-      return { text: `The signer’s certificate has expired${detail ? ` (${detail})` : ''}.`, next: 'Ask the issuer for the current certificate. Do not accept the card until then.' };
+      return { text: 'The issuer’s certificate has expired.', next: 'Don’t accept this card until the issuer gives you a new one.' };
     case 'CERT_NOT_YET_VALID':
-      return { text: `The signer’s certificate is not valid yet${detail ? ` (${detail})` : ''}.`, next: 'Check the date and time on this device, then try again.' };
+      return { text: 'The issuer’s certificate isn’t valid yet.', next: 'Check the date on this device, then try again.' };
     case 'CERT_IS_CA':
-      return { text: 'The card was signed directly with a CA (certificate authority) key, which must not sign cards.', next: CHANGED_NEXT };
+      return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
     case 'CERT_KEY_USAGE':
-      return { text: 'The signer’s certificate is not allowed to sign documents.', next: CHANGED_NEXT };
+      return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
     case 'CHAIN_BROKEN':
-      return { text: 'The signer’s certificate was not issued by the CA certificate you added.', next: 'Check that you added the right CA certificate from the issuer. If you did, do not accept this card.' };
+      return { text: 'This card doesn’t match the issuer certificate you added.', next: 'Check that you have the right certificate. If you do, don’t accept this card.' };
     case 'CHAIN_CA_INVALID':
-      return { text: `A certificate in the chain is not valid${detail ? ` (${detail})` : ''}.`, next: 'Ask the issuer for current certificates. Do not accept the card until then.' };
+      return { text: 'One of the issuer’s certificates isn’t valid.', next: 'Don’t accept this card until the issuer gives you a new one.' };
     case 'X5C_KEY_MISMATCH':
-      return { text: 'The certificate inside the key file does not belong to the key in it.', next: 'Ask the issuer for a correct key file.' };
+      return { text: 'The issuer’s key file has a mistake in it.', next: 'Ask the issuer for a correct one.' };
     case 'SIGNER_NOT_TRUSTED':
-      return { text: 'The card is signed, but by a certificate that has not been confirmed as the issuer’s.', next: 'Add the issuer’s CA certificate or key to confirm it. Until then, do not rely on this card.' };
+      return { text: 'We can’t confirm who made this card yet.', next: 'Don’t accept it until the issuer’s key confirms it.' };
   }
 }
