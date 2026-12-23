@@ -600,7 +600,7 @@ export function startApp(selfSource: string | null): void {
         ic = 'warn';
         title = 'Not confirmed yet';
         const by = r.signer?.certificate ? shortName(r.signer.certificate.subject) : null;
-        sub = by ? `This card says it’s from “${by}”. Nothing you added proves that.` : (reason?.text ?? '');
+        sub = by ? `This card says it’s from “${by}”. Nothing confirms that yet.` : (reason?.text ?? '');
         next = reason?.next ?? null;
       }
     }
@@ -618,7 +618,7 @@ export function startApp(selfSource: string | null): void {
     let why: string | null;
     if (code === 'KEY_NEEDED') why = null;
     else if (code === 'KEY_NOT_NAMED') why = 'Is the card from a different issuer? Add that issuer’s key.';
-    else if (code === 'KEY_NEEDED_CA_ONLY') why = 'Add the signer’s certificate or public key.';
+    else if (code === 'KEY_NEEDED_CA_ONLY') why = 'Add the signing certificate or public key.';
     else if (code === 'SIGNER_NOT_TRUSTED') why = null;
     else if (code === 'CHAIN_BROKEN') why = 'Have another certificate or key from the issuer? Try it here.';
     else if (code === 'KEY_ALG_MISMATCH') why = 'Have another key from the issuer? Try it here.';

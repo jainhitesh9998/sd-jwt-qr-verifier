@@ -140,7 +140,7 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
     case 'KEY_NEEDED':
       return { text: 'This card isn’t verified yet. Add the issuer’s key to finish.', next: 'Get it from the issuer, not from the person showing the card.' };
     case 'KEY_NEEDED_CA_ONLY':
-      return { text: 'This card isn’t verified yet. We need one more file from the issuer.', next: 'Add the signer’s certificate or public key.' };
+      return { text: 'This card isn’t verified yet. We need one more file from the issuer.', next: 'Add the signing certificate or public key.' };
     case 'KEY_NOT_NAMED':
       return { text: 'This card doesn’t match the issuer key you added.', next: 'Don’t accept it unless the issuer’s own key confirms it.' };
     case 'KEY_ALG_MISMATCH':
