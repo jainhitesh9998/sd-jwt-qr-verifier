@@ -134,9 +134,9 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
     case 'EXPIRED':
       return { text: `This card expired${detail ? ` on ${detail}` : ''}.`, next: 'Don’t accept it. Ask for a card that’s still valid.' };
     case 'NOT_YET_VALID':
-      return { text: `This card isn’t valid yet${detail ? `. It’s valid from ${detail}` : ''}.`, next: 'Check the date on this device. If it’s right, don’t accept this card.' };
+      return { text: `This card isn’t valid yet${detail ? `. It’s valid from ${detail}` : ''}.`, next: 'Check the date and time on this device. If they’re right, don’t accept this card.' };
     case 'ISSUED_IN_FUTURE':
-      return { text: 'This card has an issue date in the future.', next: 'Check the date on this device. If it’s right, don’t accept this card.' };
+      return { text: 'This card has an issue date in the future.', next: 'Check the date and time on this device. If they’re right, don’t accept this card.' };
     case 'KEY_NEEDED':
       return { text: 'This card isn’t verified yet. Add the issuer’s key to finish.', next: 'Get it from the issuer, not from the person showing the card.' };
     case 'KEY_NEEDED_CA_ONLY':
@@ -144,15 +144,15 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
     case 'KEY_NOT_NAMED':
       return { text: 'This card doesn’t match the issuer key you added.', next: 'Don’t accept it unless the issuer’s own key confirms it.' };
     case 'KEY_ALG_MISMATCH':
-      return { text: 'This card doesn’t match the issuer key you added.', next: 'Check that you have the right key. If you do, don’t accept this card.' };
+      return { text: 'The key doesn’t match this card’s signature.', next: 'Don’t accept this card. If you added a key, check that it’s the right one.' };
     case 'SIGNATURE_INVALID':
       return { text: 'This card was changed, or it didn’t come from this issuer.', next: CHANGED_NEXT };
     case 'ALG_UNAVAILABLE':
       return { text: 'This browser can’t check this card.', next: 'Try the latest Chrome, Edge, Firefox or Safari. Don’t accept the card until it’s verified.' };
     case 'CERT_EXPIRED':
-      return { text: 'The signing certificate has expired.', next: 'Don’t accept this card until the issuer gives you a new certificate.' };
+      return { text: 'The signing certificate has expired.', next: 'Don’t accept this card. Ask the issuer for help, then check it again.' };
     case 'CERT_NOT_YET_VALID':
-      return { text: 'The signing certificate isn’t valid yet.', next: 'Check the date on this device. If it’s right, don’t accept this card.' };
+      return { text: 'The signing certificate isn’t valid yet.', next: 'Check the date and time on this device. If they’re right, don’t accept this card.' };
     case 'CERT_IS_CA':
       return { text: 'This card wasn’t made properly, so it can’t be trusted.', next: CHANGED_NEXT };
     case 'CERT_KEY_USAGE':
@@ -160,7 +160,7 @@ export function describeReason(code: ReasonCode, detail?: string): ReasonText {
     case 'CHAIN_BROKEN':
       return { text: 'This card doesn’t match the issuer certificate you added.', next: 'Check that you have the right certificate. If you do, don’t accept this card.' };
     case 'CHAIN_CA_INVALID':
-      return { text: 'One of the certificates behind this card isn’t valid.', next: 'Don’t accept this card until the issuer gives you a new certificate.' };
+      return { text: 'One of the certificates behind this card isn’t valid.', next: 'Don’t accept this card. Ask the issuer for help, then check it again.' };
     case 'X5C_KEY_MISMATCH':
       return { text: 'The issuer’s key file has a mistake in it.', next: 'Don’t accept this card until the issuer gives you a correct one.' };
     case 'SIGNER_NOT_TRUSTED':
